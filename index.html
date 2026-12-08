@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NYC Walks in 3D</title>
+<link rel="preconnect" href="https://api.mapbox.com">
+<link rel="preconnect" href="https://api.mapbox.com" crossorigin>
+<link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
+<link rel="preconnect" href="https://upload.wikimedia.org">
+<link rel="preload" href="https://api.mapbox.com/mapbox-gl-js/v3.35.0/mapbox-gl.js" as="script">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.35.0/mapbox-gl.css">
+<style>
+/* NYC Walks in 3D: a night-time flythrough of four walking days, on Mapbox's real 3D buildings */
+:root{color-scheme:dark;--bg:#070b16;--gold:#ffc34d;--gold2:#f5b82e;--red:#d7263d;--glass:rgba(10,15,32,.8);--line:rgba(255,195,77,.55);--mut:#b9c0d4}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--bg);color:#fff;font:15px/1.5 Poppins,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#map{position:fixed;inset:0}
+.mapboxgl-ctrl-logo,.mapboxgl-ctrl-attrib{opacity:.75}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* day chips */
+.top{position:fixed;left:0;right:0;top:0;z-index:20;display:flex;gap:8px;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 14px;overflow-x:auto;scrollbar-width:none;pointer-events:none}
+.top::-webkit-scrollbar{display:none}
+.chip{pointer-events:auto;flex:none;min-height:42px;padding:0 16px;border-radius:21px;border:1px solid rgba(255,255,255,.18);background:rgba(10,15,32,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-weight:600;font-size:14px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--gold);color:#1c1400;border-color:var(--gold)}
+
+/* overview title */
+.hero{position:fixed;z-index:15;left:24px;top:84px;width:min(440px,calc(100% - 48px));transition:opacity .35s,transform .35s;pointer-events:none}
+.hero>*{pointer-events:auto}
+.hero.off{opacity:0;transform:translateY(-10px)}
+.hero.off>*{pointer-events:none}
+.pill{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:13px;color:var(--mut)}
+.pill b{background:var(--red);color:#fff;border-radius:14px;padding:3px 12px;font-weight:700}
+.hero h1{font-weight:800;font-size:clamp(34px,4.4vw,56px);line-height:1.02;letter-spacing:-.02em;margin:10px 0 0;text-wrap:balance;text-shadow:0 2px 24px rgba(0,0,0,.7)}
+.hero h1 span{display:block;color:var(--gold)}
+.hero p{margin:10px 0 0;color:#e3e6ef;text-shadow:0 1px 12px rgba(0,0,0,.9);max-width:36ch}
+.stats{font-weight:800;font-size:clamp(20px,2.4vw,28px);margin:14px 0 0;letter-spacing:-.01em;text-shadow:0 2px 16px rgba(0,0,0,.8)}
+.stats small{display:block;font-weight:600;font-size:14px;color:var(--gold);letter-spacing:0}
+.go{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.btn{min-height:46px;padding:0 20px;border-radius:23px;border:1px solid rgba(255,255,255,.22);background:rgba(10,15,32,.68);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-weight:700;display:inline-flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#1c1400}
+.hint{margin-top:10px;font-size:13px;color:var(--mut);text-shadow:0 1px 8px #000}
+@media(max-width:700px){.hero{left:16px;top:70px;width:calc(100% - 32px)}.hero p,.hero .hint{display:none}}
+
+/* stop card */
+.card{position:fixed;z-index:16;left:24px;top:84px;width:min(380px,calc(100% - 48px));border-radius:20px;border:1.5px solid var(--line);background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.55),0 0 40px rgba(255,195,77,.12);transition:opacity .35s,transform .35s}
+.card.off{opacity:0;transform:translateY(-12px) scale(.98);pointer-events:none}
+.pic{position:relative;aspect-ratio:16/10;background:linear-gradient(135deg,#1a2442,#2c3c6a);overflow:hidden}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic .ph{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:64px;color:rgba(255,195,77,.35)}
+.pic i{position:absolute;left:12px;top:12px;font-style:normal;font-size:11px;font-weight:700;background:rgba(0,0,0,.55);color:#f3e2b0;border-radius:10px;padding:3px 10px}
+.pic a.cr{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:rgba(255,255,255,.85);text-decoration:none;background:rgba(0,0,0,.4);border-radius:8px;padding:1px 7px;max-width:calc(100% - 16px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb{padding:14px 16px 16px}
+.cn{display:flex;align-items:center;gap:10px}
+.num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--gold);color:#1c1400;font-weight:800;font-size:14px;display:grid;place-items:center;box-shadow:0 0 14px rgba(255,195,77,.6)}
+.cn h2{margin:0;font-size:21px;font-weight:700;line-height:1.15}
+.sub{margin:4px 0 0;color:#cfd5e4}
+.when{margin:2px 0 0;color:var(--mut);font-size:13px}
+.gtk{margin-top:12px;border-radius:12px;padding:8px 12px;background:linear-gradient(90deg,#b81d32,#d7263d 60%,#e0453a)}
+.gtk small{display:block;font-size:10.5px;font-weight:700;opacity:.85}
+.gtk b{font-weight:700;font-size:15px}
+.more{margin:10px 0 0;color:#dfe3ee;font-size:14px}
+.cact{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.cact .btn{min-height:40px;padding:0 14px;font-size:13px}
+@media(max-width:700px){.card{left:12px;right:12px;top:66px;width:auto;max-height:calc(100% - 240px);overflow:auto}.pic{aspect-ratio:16/8}.cn h2{font-size:18px}.more{display:none}.card.full .more{display:block}}
+
+/* map pins and labels */
+.mk{cursor:pointer}
+.pin{display:flex;flex-direction:column;align-items:center;transform-origin:bottom center;transition:transform .25s}
+.pin.dot b{width:12px;height:12px;border-width:1.5px}
+.pin.dot i{height:12px}
+.pin b{width:30px;height:30px;border-radius:50%;background:var(--gold);color:#1c1400;font-weight:800;font-size:13px;display:grid;place-items:center;border:2px solid #fff3c9;box-shadow:0 0 16px rgba(255,195,77,.85)}
+.pin i{width:2px;height:22px;background:linear-gradient(var(--gold),rgba(255,195,77,0))}
+.pin.on{transform:scale(1.3)}
+.pin.on b{background:#fff;border-color:var(--gold)}
+.pin.done b{background:#ffe19a}
+.pin.day b{width:auto;padding:0 10px;border-radius:14px;font-size:12px}
+.lab{pointer-events:none;white-space:nowrap;font-weight:600;font-size:13px;color:#e6e9f2;background:rgba(10,15,32,.66);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:3px 10px;transition:opacity .3s}
+.labs-off .lab{opacity:0}
+
+/* distance + controls */
+.hud{position:fixed;z-index:14;left:24px;bottom:118px;pointer-events:none;text-shadow:0 2px 16px rgba(0,0,0,.85);transition:opacity .3s}
+.hud b{display:block;font-weight:800;font-size:clamp(36px,5vw,56px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.hud span{display:block;color:var(--gold);font-weight:600;font-size:15px;margin-top:4px}
+.hud.off{opacity:0}
+@media(min-width:701px){.hud{left:auto;right:24px;text-align:right}.card{max-height:calc(100% - 84px - 130px);overflow:auto;scrollbar-width:thin}}
+@media(min-width:701px) and (max-height:760px){.pic{aspect-ratio:16/7.5}.more{display:none}.card.full .more{display:block}}
+.bar{position:fixed;z-index:14;left:0;right:0;bottom:104px;height:4px;background:rgba(255,255,255,.12);transition:opacity .3s}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold2),var(--gold));box-shadow:0 0 12px var(--gold)}
+.ctrl{position:fixed;z-index:20;left:50%;bottom:calc(40px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:30px;background:rgba(10,15,32,.75);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.ctrl button{min-width:48px;min-height:48px;border-radius:24px;border:0;background:transparent;display:grid;place-items:center;padding:0 12px;font-weight:700;font-size:13px}
+.ctrl button:hover{background:rgba(255,255,255,.08)}
+.ctrl button.main{background:var(--gold);color:#1c1400;min-width:56px}
+.ctrl button[disabled]{opacity:.35;cursor:default}
+.ctrl svg{width:20px;height:20px}
+@media(max-width:700px){.hud{left:16px;bottom:112px}.hud b{font-size:34px}.bar{bottom:100px}.ctrl button{min-width:44px;padding:0 9px}}
+
+/* loading, token setup, fallback */
+.load{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:var(--bg);transition:opacity .6s}
+.load.off{opacity:0;pointer-events:none}
+.load div{text-align:center;padding:24px}
+.load b{display:block;font-size:22px;font-weight:700}
+.load span{color:var(--mut)}
+.ring{width:44px;height:44px;margin:0 auto 14px;border-radius:50%;border:3px solid rgba(255,195,77,.25);border-top-color:var(--gold);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.setup{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(7,11,22,.94);padding:16px}
+.setup[hidden]{display:none}
+.setup .box{width:min(480px,100%);background:var(--glass);border:1.5px solid var(--line);border-radius:20px;padding:22px}
+.setup h2{margin:0 0 6px;font-weight:800;font-size:26px}
+.setup p{margin:6px 0;color:#dfe3ee}
+.setup input{width:100%;min-height:48px;margin:10px 0;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);padding:0 14px;font-size:16px}
+.setup .err{color:#ff8a8a;font-weight:600}
+.setup .btn[disabled]{opacity:.6;cursor:wait}
+.fallback .why{max-width:640px;margin:0 auto 8px;border:1.5px solid var(--line);border-radius:16px;padding:16px 18px;background:rgba(255,195,77,.07)}
+.fallback .why b{color:var(--gold)}
+.fallback code{background:rgba(255,255,255,.1);border-radius:6px;padding:1px 6px}
+.fallback{position:fixed;inset:0;z-index:25;overflow:auto;padding:80px 16px 140px;background:var(--bg)}
+.fallback[hidden]{display:none}
+.fallback ol{max-width:640px;margin:0 auto;padding-left:22px}
+.fallback li{margin:10px 0}
+</style>
+</head>
+<body>
+<div id="map" aria-label="3D map of New York with your walking routes"></div>
+<nav class="top" id="days" aria-label="Choose a day"></nav>
+<section class="hero" id="hero" aria-live="polite">
+  <div class="pill"><b>Jan 6 to 9, 2027</b>New York</div>
+  <h1 id="hTitle">Your NYC Walks<span>in 3D</span></h1>
+  <p id="hText">Four days of walking routes for two, from the night bus arrival at Port Authority to dim sum in Chinatown.</p>
+  <div class="stats" id="hStats"></div>
+  <div class="go" id="hGo"></div>
+  <div class="hint">Drag to pan, right-drag or two-finger drag to tilt and turn, tap a gold pin to see the stop.</div>
+</section>
+<article class="card off" id="card" aria-live="polite"></article>
+<div class="hud off" id="hud"><b id="dist">0.0 km</b><span id="stopN">Stop 1 of 7</span></div>
+<div class="bar" id="bar"><i id="barI"></i></div>
+<nav class="ctrl" id="ctrl" aria-label="Tour controls">
+  <button id="bPrev" aria-label="Previous stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button id="bPlay" class="main" aria-label="Play the walk"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></button>
+  <button id="bNext" aria-label="Next stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button id="bOver" aria-label="Show the whole route">Overview</button>
+</nav>
+<div class="load" id="load"><div><div class="ring"></div><b>Lighting up Manhattan</b><span id="loadT">Loading the 3D city</span></div></div>
+<section class="setup" id="setup" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="setupH">
+    <h2 id="setupH">One step before takeoff</h2>
+    <p>This map runs on Mapbox. Paste your public access token (it starts with <b>pk.</b>). You'll find it at <a href="https://account.mapbox.com/access-tokens/" target="_blank" rel="noopener">account.mapbox.com/access-tokens</a> after a free sign-up.</p>
+    <p class="err" id="setupErr" hidden></p>
+    <label for="tok" style="font-weight:600">Mapbox public token</label>
+    <input id="tok" placeholder="pk.eyJ1Ijo..." spellcheck="false" autocomplete="off" autocapitalize="off">
+    <p style="font-size:13px;color:#b9c0d4">The token is saved in this browser only. Before you publish the site, paste it into the MAPBOX_TOKEN line in index.html instead, and restrict it to your site's address in your Mapbox account.</p>
+    <button class="btn gold" type="button" id="tokGo" style="margin-top:8px">Start</button>
+  </div>
+</section>
+<section class="fallback" id="fallback" hidden></section>
+
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.35.0/mapbox-gl.js"></script>
+<script src="config.js"></script>
+<script>
+{
+/* ============ SETTINGS ============ */
+/* Your token and settings live in config.js, next to this file. */
+const CFG = window.NYW_CONFIG || {};
+const MAPBOX_TOKEN = String(CFG.mapboxToken || "").trim();
+const THEME = CFG.theme || "monochrome";
+const SNOW = CFG.snow !== false;
+const MAX_PR = Math.max(1, Math.min(3, +CFG.maxPixelRatio || 2));
+/* ================================== */
+
+const $=s=>document.querySelector(s);
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const narrow=()=>innerWidth<=700;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+/* ---------- the trip ---------- */
+const DAYS=[
+{n:1,chip:"Day 1, Wed",name:"Midtown Lights",span:"7 hours",note:"Your overnight bus arrives at 10:30 AM. End the day under the Rockefeller tree, lit until Jan 9.",
+stops:[
+{n:"Port Authority Bus Terminal",ll:[40.7570,-73.9903],t:"10:30 AM",dur:"Arrive",wiki:"Port Authority Bus Terminal",sub:"Your overnight bus pulls in",gtk:"Arrives 10:30 AM from Dayton",d:"At Q4, take the E train to Queens Plaza to drop bags. At Pod Times Square it's a one-block walk."},
+{n:"Times Square",ll:[40.7580,-73.9855],t:"12:00 PM",dur:"45 min",wiki:"Times Square",sub:"Billboards that never sleep",gtk:"Free. Cheese slice at Joe's Pizza",d:"Joe's Pizza is at 1435 Broadway and 40th St."},
+{n:"Bryant Park",ll:[40.7537,-73.9839],via:[[40.7560,-73.9845]],t:"1:00 PM",dur:"30 min",wiki:"Bryant Park",sub:"The winter rink behind the library",gtk:"Free to wander and watch",d:"The ice rink sits on the lawn all winter."},
+{n:"New York Public Library",ll:[40.7531,-73.9814],t:"1:30 PM",dur:"45 min",wiki:"New York Public Library Main Branch",sub:"Stone lions and the Rose Reading Room",gtk:"Free. Quiet inside",d:"The Stephen A. Schwarzman Building, at 5th Ave and 42nd St."},
+{n:"Grand Central Terminal",ll:[40.7527,-73.9772],t:"2:30 PM",dur:"45 min",wiki:"Grand Central Terminal",sub:"The star-painted ceiling",gtk:"Free. Try the Whispering Gallery",d:"Snack at Urbanspace Vanderbilt, 230 Park Ave at 45th St."},
+{n:"St. Patrick's Cathedral",ll:[40.7585,-73.9760],t:"3:45 PM",dur:"30 min",wiki:"St. Patrick's Cathedral (Manhattan)",sub:"Gothic spires on Fifth Avenue",gtk:"Free. Open daily",d:"5th Ave at 50th St, right across from Rockefeller Center."},
+{n:"Rockefeller Center",ll:[40.7587,-73.9787],t:"4:30 PM",dur:"1 hr",wiki:"Rockefeller Center Christmas Tree",sub:"The tree and the skating rink",gtk:"Tree lit until Jan 9",d:"Top of the Rock is an optional paid extra."}]},
+{n:2,chip:"Day 2, Thu",name:"Central Park and Fifth Avenue",span:"9 hours",note:"A morning in the park, the holiday windows on Fifth Avenue, and sunset from the Empire State Building.",
+stops:[
+{n:"Grand Army Plaza",ll:[40.7644,-73.9737],t:"10:00 AM",dur:"Start",wiki:"Grand Army Plaza (Manhattan)",sub:"The golden statue at the park's gate",gtk:"Subway: N or W to 5 Av/59 St",d:"Enter the park and pass The Pond."},
+{n:"Bethesda Terrace",ll:[40.7740,-73.9708],via:[[40.7702,-73.9718]],t:"10:30 AM",dur:"1.5 hr",wiki:"Bethesda Terrace and Fountain",sub:"The angel fountain and tiled arcade",gtk:"Free. Walk The Mall to get there",d:"The Mall and the Literary Walk lead straight to it."},
+{n:"Bow Bridge",ll:[40.7756,-73.9719],t:"11:30 AM",dur:"20 min",wiki:"Bow Bridge",sub:"The park's most photographed bridge",gtk:"Free. 5 min west of Bethesda",d:"Best photos from the east bank of the Lake."},
+{n:"Columbus Circle",ll:[40.7681,-73.9819],t:"12:15 PM",dur:"Lunch",wiki:"Columbus Circle",sub:"Lunch on the park's corner",gtk:"Whole Foods hot bar, about $10 to $15",d:"Or a falafel platter from a street cart."},
+{n:"Fifth Avenue",ll:[40.7627,-73.9738],t:"1:30 PM",dur:"About 2 hr",wiki:"Fifth Avenue",sub:"Holiday windows from 59th to 34th",gtk:"Free, unless you shop",d:"Past the Plaza Hotel, Tiffany and Saks."},
+{n:"Empire State Building",ll:[40.7484,-73.9857],t:"4:00 PM",dur:"1 to 1.5 hr",wiki:"Empire State Building",sub:"Sunset from the 86th floor",gtk:"From $44 each. Book 4 to 4:30 PM",d:"Sunset is about 4:45 PM. Sunset slots cost more, so budget $48 to $60 each."},
+{n:"Saravanaa Bhavan",ll:[40.7413,-73.9831],t:"6:00 PM",dur:"Dinner",wiki:"Dosa",sub:"South Indian vegetarian dinner",gtk:"Under $30 a person",d:"81 Lexington Ave at 26th St. Then the R from 28 St to Queens Plaza."}]},
+{n:3,chip:"Day 3, Fri",name:"Liberty and the Brooklyn Bridge",span:"9 hours",note:"First ferry to the Statue, the financial district, then the Brooklyn Bridge on foot at sunset.",
+stops:[
+{n:"South Ferry",ll:[40.7013,-74.0131],t:"8:15 AM",dur:"Arrive",wiki:"South Ferry/Whitehall Street station",sub:"The bottom tip of Manhattan",gtk:"R train from Queens Plaza, 35 min",d:"Whitehall St to South Ferry station."},
+{n:"Battery Park",ll:[40.7036,-74.0168],t:"8:45 AM",dur:"Security",wiki:"Castle Clinton",sub:"Ferry tickets at Castle Clinton",gtk:"First ferry leaves 9:00 AM",d:"Ticket pickup and security are at Castle Clinton."},
+{n:"Statue of Liberty",ll:[40.6892,-74.0445],mode:"f",via:[[40.6990,-74.0285],[40.6925,-74.0405]],t:"9:00 AM",dur:"About 1.5 hr",wiki:"Statue of Liberty",sub:"Lady Liberty up close",gtk:"$25.50 each, Statue City Cruises only",d:"There's little food on the islands, so bring snacks."},
+{n:"Ellis Island",ll:[40.6993,-74.0395],mode:"f",via:[[40.6945,-74.0425]],t:"11:00 AM",dur:"About 1 hr",wiki:"Ellis Island",sub:"The great immigration hall",gtk:"Included with your ferry ticket",d:"The National Museum of Immigration."},
+{n:"Charging Bull",ll:[40.7056,-74.0134],via:[[40.7015,-74.0300,"f"],[40.7030,-74.0178,"f"]],t:"12:45 PM",dur:"15 min",wiki:"Charging Bull",sub:"The bronze bull at Bowling Green",gtk:"Free. Expect a photo line",d:"A 5-minute walk from the ferry."},
+{n:"Wall Street",ll:[40.7069,-74.0110],t:"1:00 PM",dur:"30 min",wiki:"New York Stock Exchange",sub:"The Stock Exchange and Federal Hall",gtk:"Cheap lunch nearby, $12 to $15",d:"Pizza or a deli sandwich nearby."},
+{n:"9/11 Memorial",ll:[40.7115,-74.0134],t:"2:30 PM",dur:"1 hr",wiki:"National September 11 Memorial & Museum",sub:"Two reflecting pools",gtk:"Free. The museum is optional",d:"Walk here quietly."},
+{n:"Brooklyn Bridge",ll:[40.7061,-73.9969],via:[[40.7127,-74.0040]],t:"3:45 PM",dur:"40 min walk",wiki:"Brooklyn Bridge",sub:"Walk across at sunset",gtk:"About 1.1 miles to Brooklyn",d:"Start at the City Hall end."},
+{n:"DUMBO",ll:[40.7028,-73.9895],t:"4:45 PM",dur:"Sunset views",wiki:"Dumbo, Brooklyn",sub:"The bridge framed down Washington St",gtk:"Ride home: York St (F)",d:"Or High St (A, C)."}]},
+{n:4,chip:"Day 4, Sat",name:"Village to Chinatown",span:"4 hours",note:"Leave your bags at the hotel, wander south, then catch the 3:10 PM Greyhound or the 9:31 PM FlixBus home.",
+stops:[
+{n:"Washington Square Park",ll:[40.7308,-73.9973],t:"10:00 AM",dur:"45 min",wiki:"Washington Square Park",sub:"The marble arch",gtk:"R train to 8 St to NYU",d:"Check out at 9 AM and leave bags at the front desk first."},
+{n:"Mamoun's Falafel",ll:[40.7300,-74.0003],t:"11:00 AM",dur:"Snack",wiki:"Falafel",sub:"Falafel since 1971",gtk:"Opens 11 AM. Cheap eats",d:"119 MacDougal St, one block south of the park."},
+{n:"SoHo",ll:[40.7247,-73.9990],t:"11:15 AM",dur:"1 hr",wiki:"SoHo, Manhattan",sub:"Cast-iron streets for wandering",gtk:"Free. Prince and Greene Sts",d:"Prince, Spring and Greene Streets."},
+{n:"Little Italy",ll:[40.7205,-73.9970],t:"12:15 PM",dur:"30 min",wiki:"Little Italy, Manhattan",sub:"Mulberry Street and cannoli",gtk:"Cannoli at Ferrara, 195 Grand St",d:"Mulberry St between Broome and Canal."},
+{n:"Chinatown",ll:[40.7146,-73.9978],t:"12:45 PM",dur:"1 hr",wiki:"Chinatown, Manhattan",sub:"Lanterns and vegetarian dim sum",gtk:"24 Pell St is cash only",d:"Vegetarian Dim Sum House, or The Original Buddha Bodai at 5 Mott St. Leave by 1:45 PM for the 3:10 PM bus."}]}];
+const LABS=[["Times Square",40.7580,-73.9855],["Empire State",40.7484,-73.9857],["Rockefeller Center",40.7587,-73.9787],["Central Park",40.7812,-73.9665],["Chrysler",40.7516,-73.9755],["One World Trade",40.7130,-74.0132],["Statue of Liberty",40.6892,-74.0445],["Brooklyn Bridge",40.7061,-73.9969],["Chinatown",40.7158,-73.9965],["Washington Sq",40.7308,-73.9973]];
+
+/* ---------- geometry helpers (coordinates are [lng, lat]) ---------- */
+const R=6371008.8,rad=x=>x*Math.PI/180,deg=x=>x*180/Math.PI;
+const hav=(a,b)=>{const p1=rad(a[1]),p2=rad(b[1]),dp=p2-p1,dl=rad(b[0]-a[0]),h=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const brg=(a,b)=>{const p1=rad(a[1]),p2=rad(b[1]),dl=rad(b[0]-a[0]);return (deg(Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl)))+360)%360};
+function cumOf(c){const out=[0];for(let i=1;i<c.length;i++)out.push(out[i-1]+hav(c[i-1],c[i]));return out}
+function along(c,cum,d){if(d<=0)return c[0];const L=cum[cum.length-1];if(d>=L)return c[c.length-1];let lo=0,hi=cum.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(cum[m]<=d)lo=m;else hi=m}const t=(d-cum[lo])/((cum[hi]-cum[lo])||1);return [c[lo][0]+(c[hi][0]-c[lo][0])*t,c[lo][1]+(c[hi][1]-c[lo][1])*t]}
+function upTo(c,cum,d){const out=[];for(let i=0;i<c.length&&cum[i]<d;i++)out.push(c[i]);out.push(along(c,cum,d));return out.length>1?out:[c[0],c[0]]}
+function chaikin(c,n=3){for(let k=0;k<n;k++){const o=[c[0]];for(let i=0;i<c.length-1;i++){const a=c[i],b=c[i+1];o.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}o.push(c[c.length-1]);c=o}return c}
+const LL=p=>[p[1],p[0]];
+const angLerp=(a,b,t)=>{const d=((b-a+540)%360)-180;return (a+d*t+360)%360};
+
+/* ---------- state ---------- */
+let TOKEN=MAPBOX_TOKEN||store.get("nyw-token")||"";
+const st={day:1,mode:"over",idx:0,phase:"dwell",playing:false,fly:null,dwellT:0,ready:false,seq:0,gen:0};
+function thenArrive(i,move){const my=++st.seq;map.once("moveend",()=>{if(my===st.seq&&st.mode==="tour")arrive(i)});move()}
+let map=null,markers=[],labMarkers=[],raf=0,trimOK=false;
+const fmtKm=m=>(m/1000).toFixed(1)+" km",miles=m=>(m/1609.34).toFixed(1);
+
+/* ---------- routes along real streets (Mapbox Directions, walking) ---------- */
+async function walkPath(pts){
+  const q=pts.map(p=>p[1].toFixed(5)+","+p[0].toFixed(5)).join(";"),ck="nyw-dir-"+q,hit=store.get(ck);
+  if(hit){try{return JSON.parse(hit)}catch(e){}}
+  try{
+    const r=await fetch("https://api.mapbox.com/directions/v5/mapbox/walking/"+q+"?geometries=geojson&overview=full&access_token="+encodeURIComponent(TOKEN));
+    if(!r.ok)throw new Error(r.status);
+    const j=await r.json(),c=j.routes&&j.routes[0]&&j.routes[0].geometry.coordinates;
+    if(!c||c.length<2)throw new Error("no route");
+    store.set(ck,JSON.stringify(c));return c;
+  }catch(e){return pts.map(LL)}
+}
+function buildDay(d){return d.p||(d.p=buildDayNow(d,st.gen))}
+async function buildDayNow(d,gen){
+  const hops=await Promise.all(d.stops.slice(1).map(async(s,j)=>{
+    const i=j+1,raw=[d.stops[i-1].ll,...(s.via||[]),s.ll],groups=[];
+    for(let k=1;k<raw.length;k++){const m=(s.mode==="f"||raw[k][2]==="f")?"f":"w",g=groups[groups.length-1];if(g&&g.m===m)g.p.push(raw[k]);else groups.push({m,p:[raw[k-1],raw[k]]})}
+    const segs=await Promise.all(groups.map(async g=>({m:g.m,c:g.m==="w"?await walkPath(g.p):chaikin(g.p.map(LL))})));
+    let coords=[];segs.forEach(sg=>{coords=coords.concat(coords.length?sg.c.slice(1):sg.c)});
+    return {to:i,segs,coords,cum:cumOf(coords),ferry:segs.some(sg=>sg.m==="f")};
+  }));
+  if(gen!==st.gen)return;
+  const cs=[0];hops.forEach(h=>cs.push(cs[cs.length-1]+h.cum[h.cum.length-1]));
+  d.cumStop=cs;d.total=cs[cs.length-1];d.hops=hops;
+}
+
+/* ---------- photos: free-licensed lead images from Wikipedia, with credits ---------- */
+const photoCache={},photoWait={};
+const plain=html=>{try{return (new DOMParser().parseFromString(String(html||""),"text/html").body.textContent||"").replace(/\s+/g," ").trim()}catch(e){return ""}};
+const WIKI="https://en.wikipedia.org/w/api.php?format=json&origin=*&action=query&redirects=1&";
+function cachedPhoto(t){if(photoCache[t]!==undefined)return true;const h=store.get("nyw-img2-"+t);if(h){try{photoCache[t]=JSON.parse(h);return true}catch(e){}}return false}
+function prefetchPhotos(titles){
+  const need=[...new Set(titles)].filter(t=>!cachedPhoto(t)&&!photoWait[t]).slice(0,50);
+  if(!need.length)return Promise.resolve();
+  const job=(async()=>{
+    try{
+      const j=await (await fetch(WIKI+"prop=pageimages&piprop=thumbnail|name&pithumbsize=640&pilicense=free&pilimit=50&titles="+encodeURIComponent(need.join("|")))).json();
+      const q=j.query||{},alias={},byTitle={},out={},files=[];
+      (q.normalized||[]).concat(q.redirects||[]).forEach(x=>{alias[x.from]=x.to});
+      Object.values(q.pages||{}).forEach(pg=>{byTitle[pg.title]=pg});
+      const page=t=>{let k=t;for(let n=0;n<4&&alias[k];n++)k=alias[k];return byTitle[k]};
+      need.forEach(t=>{const pg=page(t);if(pg&&pg.thumbnail&&pg.pageimage){out[t]={src:pg.thumbnail.source,credit:"Wikimedia Commons",link:"https://en.wikipedia.org/wiki/File:"+encodeURIComponent(pg.pageimage),file:pg.pageimage};files.push(pg.pageimage)}else out[t]=null});
+      if(files.length){try{
+        const m=await (await fetch(WIKI+"prop=imageinfo&iiprop=extmetadata|url&iiextmetadatafilter=Artist|LicenseShortName&titles="+encodeURIComponent([...new Set(files)].map(f=>"File:"+f).join("|")))).json();
+        const mq=m.query||{},fal={},info={};
+        (mq.normalized||[]).forEach(x=>{fal[x.from]=x.to});
+        Object.values(mq.pages||{}).forEach(pg=>{if(pg.imageinfo)info[pg.title]=pg.imageinfo[0]});
+        Object.values(out).forEach(o=>{if(!o)return;const k="File:"+o.file,ii=info[fal[k]||k]||info[k.replace(/_/g," ")];if(!ii)return;const em=ii.extmetadata||{},who=plain(em.Artist&&em.Artist.value),lic=plain(em.LicenseShortName&&em.LicenseShortName.value);o.credit=(who?who.slice(0,60):"Wikimedia Commons")+(lic?" / "+lic:"");o.link=ii.descriptionurl||o.link});
+      }catch(e){}}
+      need.forEach(t=>{const o=out[t]||null;if(o)delete o.file;photoCache[t]=o;store.set("nyw-img2-"+t,JSON.stringify(o))});
+    }catch(e){need.forEach(t=>{if(photoCache[t]===undefined)photoCache[t]=null})}
+    need.forEach(t=>{delete photoWait[t]});
+  })();
+  need.forEach(t=>{photoWait[t]=job});return job;
+}
+async function photoFor(t){if(cachedPhoto(t))return photoCache[t];await (photoWait[t]||prefetchPhotos([t]));return photoCache[t]||null}
+const warmImg=t=>photoFor(t).then(p=>{if(p)new Image().src=p.src});
+
+/* ---------- UI ---------- */
+function renderDays(){$("#days").innerHTML=[[0,"All days"],...DAYS.map(d=>[d.n,d.chip])].map(([n,t])=>'<button class="chip" data-day="'+n+'" aria-pressed="'+(st.day===n)+'">'+t+"</button>").join("")}
+function renderHero(){
+  if(st.day===0){
+    const tot=DAYS.reduce((a,d)=>a+(d.total||0),0),ns=DAYS.reduce((a,d)=>a+d.stops.length,0);
+    $("#hTitle").innerHTML="Your NYC Walks<span>Four days in 3D</span>";
+    $("#hText").textContent="Pick a day to fly its route, stop by stop.";
+    $("#hStats").innerHTML=(tot?miles(tot)+" miles · ":"")+ns+" stops · 4 days<small>Ferry rides to Liberty and Ellis Island included</small>";
+    $("#hGo").innerHTML=DAYS.map(d=>'<button class="btn'+(d.n===1?" gold":"")+'" data-walk="'+d.n+'">Day '+d.n+"</button>").join("");
+  }else{
+    const d=DAYS[st.day-1];
+    $("#hTitle").innerHTML="Day "+d.n+"<span>"+esc(d.name)+"</span>";
+    $("#hText").textContent=d.note;
+    $("#hStats").innerHTML=(d.total?miles(d.total)+" miles · ":"")+d.stops.length+" stops · "+d.span+"<small>"+esc(d.stops[0].n)+" to "+esc(d.stops[d.stops.length-1].n)+(d.stops.some(s=>s.mode==="f")?", ferry included":"")+"</small>";
+    $("#hGo").innerHTML='<button class="btn gold" data-walk="'+d.n+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>Start the walk</button>';
+  }
+}
+const showHero=on=>$("#hero").classList.toggle("off",!on);
+const dirUrl=ll=>"https://www.google.com/maps/dir/?api=1&travelmode=walking&destination="+ll[0]+","+ll[1];
+async function showCard(i){
+  const d=DAYS[st.day-1],s=d.stops[i];if(!s)return;
+  const c=$("#card");
+  c.innerHTML='<div class="pic" id="pic"><div class="ph">'+(i+1)+'</div><i>What you’ll see</i></div><div class="cb"><div class="cn"><span class="num">'+(i+1)+"</span><h2>"+esc(s.n)+'</h2></div><p class="sub">'+esc(s.sub)+'</p><p class="when">'+s.t+", "+s.dur+'</p><div class="gtk"><small>Good to know</small><b>'+esc(s.gtk)+'</b></div><p class="more">'+esc(s.d)+'</p><div class="cact"><a class="btn" href="'+dirUrl(s.ll)+'" target="_blank" rel="noopener">Directions</a><button class="btn" id="cMore">More</button></div></div>';
+  c.classList.remove("off","full");c.dataset.i=i;
+  const ph=await photoFor(s.wiki);
+  if(ph&&c.dataset.i==String(i)&&$("#pic")){const img=new Image();img.alt=s.n;img.decoding="async";img.onload=()=>{const p=$("#pic");if(!p||c.dataset.i!=String(i))return;p.querySelector(".ph")?.remove();p.prepend(img);const a=document.createElement("a");a.className="cr";a.href=ph.link;a.target="_blank";a.rel="noopener";a.textContent="Photo: "+ph.credit;p.appendChild(a)};img.src=ph.src}
+}
+const hideCard=()=>$("#card").classList.add("off");
+$("#card").addEventListener("click",e=>{if(e.target.id==="cMore"){const c=$("#card");c.classList.toggle("full");e.target.textContent=c.classList.contains("full")?"Less":"More"}});
+function setHud(m,i){const d=DAYS[st.day-1];if(!d)return;$("#dist").textContent=fmtKm(m);$("#stopN").textContent="Stop "+(i+1)+" of "+d.stops.length;$("#barI").style.width=(d.total?Math.min(100,m/d.total*100):0)+"%"}
+const showHud=on=>$("#hud").classList.toggle("off",!on);
+const ICON_PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>',ICON_PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+function syncCtrl(){
+  const d=DAYS[st.day-1],tour=st.mode==="tour";
+  $("#bPlay").innerHTML=st.playing?ICON_PAUSE:ICON_PLAY;$("#bPlay").setAttribute("aria-label",st.playing?"Pause":"Play the walk");
+  $("#bPlay").disabled=!d||!st.ready;$("#bPrev").disabled=!d||!tour||st.idx===0;$("#bNext").disabled=!d||!st.ready||(tour&&st.idx>=d.stops.length-1&&st.phase!=="fly");
+  $("#bOver").disabled=st.mode==="over";
+}
+function fallback(why,box){
+  $("#load").classList.add("off");$("#setup").hidden=true;const f=$("#fallback");f.hidden=false;
+  f.innerHTML='<div style="max-width:640px;margin:0 auto"><h1 style="font-weight:800;margin:0">Your NYC Walks</h1><p style="color:#dfe3ee;font-weight:600">'+why+"</p></div>"+(box?'<div class="why">'+box+"</div>":"")+'<div style="max-width:640px;margin:0 auto"><p style="color:#b9c0d4">Here are the routes as a list in the meantime.</p></div>'+DAYS.map(d=>'<h2 style="max-width:640px;margin:24px auto 0">Day '+d.n+": "+esc(d.name)+"</h2><ol>"+d.stops.map(s=>"<li><b>"+esc(s.n)+"</b>, "+s.t+". "+esc(s.sub)+'. <span style="color:#ffc34d">'+esc(s.gtk)+'</span> <a href="'+dirUrl(s.ll)+'" target="_blank" rel="noopener">Directions</a></li>').join("")+"</ol>").join("");
+}
+
+/* ---------- map layers ---------- */
+const EMPTY={type:"FeatureCollection",features:[]};
+const fc=f=>({type:"FeatureCollection",features:f});
+const line=(c,props)=>({type:"Feature",properties:props||{},geometry:{type:"LineString",coordinates:c}});
+function addLayers(){
+  map.addSource("route",{type:"geojson",data:EMPTY});
+  map.addSource("done",{type:"geojson",data:EMPTY});
+  map.addSource("lamps",{type:"geojson",data:EMPTY});
+  map.addLayer({id:"route-walk",type:"line",source:"route",slot:"middle",filter:["==",["get","m"],"w"],layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#ffc34d","line-width":["interpolate",["linear"],["zoom"],12,1.5,16,4],"line-opacity":.3,"line-emissive-strength":1}});
+  map.addLayer({id:"route-ferry",type:"line",source:"route",slot:"middle",filter:["==",["get","m"],"f"],layout:{"line-cap":"round"},paint:{"line-color":"#8fb8ff","line-width":["interpolate",["linear"],["zoom"],12,1.5,16,3],"line-dasharray":[1.5,2],"line-opacity":.85,"line-emissive-strength":1}});
+  map.addLayer({id:"lamps",type:"circle",source:"lamps",slot:"middle",paint:{"circle-radius":["interpolate",["linear"],["zoom"],12,1,16,3.2],"circle-color":"#ffd27a","circle-blur":.7,"circle-opacity":.95,"circle-emissive-strength":1}});
+  map.addLayer({id:"done-glow",type:"line",source:"done",slot:"middle",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#ffc34d","line-width":["interpolate",["linear"],["zoom"],12,6,16,18],"line-blur":["interpolate",["linear"],["zoom"],12,4,16,10],"line-opacity":.5,"line-emissive-strength":1}});
+  map.addLayer({id:"done-core",type:"line",source:"done",slot:"middle",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#ffd76e","line-width":["interpolate",["linear"],["zoom"],12,2,16,5],"line-emissive-strength":1}});
+  map.addSource("active",{type:"geojson",data:EMPTY,lineMetrics:true});
+  map.addLayer({id:"active-glow",type:"line",source:"active",slot:"middle",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#ffc34d","line-width":["interpolate",["linear"],["zoom"],12,6,16,18],"line-blur":["interpolate",["linear"],["zoom"],12,4,16,10],"line-opacity":.5,"line-emissive-strength":1,"line-trim-offset":[0,1]}});
+  map.addLayer({id:"active-core",type:"line",source:"active",slot:"middle",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#ffd76e","line-width":["interpolate",["linear"],["zoom"],12,2,16,5],"line-emissive-strength":1,"line-trim-offset":[0,1]}});
+  trimOK=!!(map.getLayer&&map.getLayer("active-core")&&map.getLayer("active-glow"));
+}
+function clearActive(){const a=map&&map.getSource("active");if(a)a.setData(EMPTY)}
+function setTrim(t){const v=[Math.min(1,Math.max(0,t)),1];try{map.setPaintProperty("active-core","line-trim-offset",v);map.setPaintProperty("active-glow","line-trim-offset",v)}catch(e){trimOK=false}}
+function lampsFor(days){const pts=[];days.forEach(d=>(d.hops||[]).forEach(h=>h.segs.forEach(sg=>{if(sg.m!=="w")return;const cum=cumOf(sg.c),L=cum[cum.length-1];for(let x=0;x<=L;x+=26)pts.push({type:"Feature",properties:{},geometry:{type:"Point",coordinates:along(sg.c,cum,x)}})})));return fc(pts)}
+function drawLines(){
+  const days=st.day===0?DAYS:[DAYS[st.day-1]],feats=[];
+  days.forEach(d=>(d.hops||[]).forEach(h=>h.segs.forEach(sg=>feats.push(line(sg.c,{m:sg.m})))));
+  map.getSource("route").setData(fc(feats));
+  map.getSource("lamps").setData(lampsFor(days));
+  setDone(st.mode==="tour"?st.idx:-1);
+}
+function drawPins(){
+  const days=st.day===0?DAYS:[DAYS[st.day-1]];
+  markers.forEach(m=>m.remove());markers=[];
+  days.forEach(d=>d.stops.forEach((s,i)=>{
+    const el=document.createElement("div");el.className="mk";
+    const cls=st.day===0?(i===0?"pin day":"pin dot"):"pin",lbl=st.day===0?(i===0?"Day "+d.n:""):String(i+1);
+    el.innerHTML='<div class="'+cls+'"><b>'+lbl+"</b><i></i></div>";
+    el.setAttribute("role","button");el.setAttribute("aria-label",(st.day===0?"Day "+d.n+": ":"Stop "+(i+1)+": ")+s.n);
+    el.addEventListener("click",ev=>{ev.stopPropagation();if(st.day===0)selectDay(d.n);else jumpTo(i)});
+    markers.push(new mapboxgl.Marker({element:el,anchor:"bottom"}).setLngLat(LL(s.ll)).addTo(map));
+  }));
+}
+function setDone(upToStop,partialHop,partialD){
+  /* upToStop: stops fully reached (-1 means whole route lit, for the overview) */
+  const days=st.day===0?DAYS:[DAYS[st.day-1]],feats=[];
+  days.forEach(d=>(d.hops||[]).forEach((h,k)=>{
+    if(upToStop<0||h.to<=upToStop)feats.push(line(h.coords));
+    else if(partialHop===k&&partialD>0)feats.push(line(upTo(h.coords,h.cum,partialD)));
+  }));
+  map.getSource("done").setData(fc(feats));
+  if(partialHop===undefined)clearActive();
+}
+function setPins(i){markers.forEach((m,k)=>{const el=m.getElement().firstChild;if(st.day===0||!el)return;el.classList.toggle("on",st.mode==="tour"&&k===i);el.classList.toggle("done",st.mode==="tour"&&k<i)})}
+function buildLabels(){LABS.forEach(([t,la,ln])=>{const el=document.createElement("div");el.className="lab";el.textContent=t;labMarkers.push(new mapboxgl.Marker({element:el,anchor:"bottom",offset:[0,-34]}).setLngLat([ln,la]).addTo(map))})}
+const showLabels=on=>document.body.classList.toggle("labs-off",!on);
+
+/* ---------- camera ---------- */
+const Z=()=>narrow()?15.9:16.4,PITCH=62;
+function padTour(){if(narrow()){const h=$("#card").offsetHeight||300;return {top:Math.min(innerHeight*.55,h+70),bottom:150,left:20,right:20}}return {top:60,bottom:170,left:Math.min(440,innerWidth*.4),right:40}}
+function padOver(){return narrow()?{top:Math.min(320,innerHeight*.42),bottom:170,left:30,right:30}:{top:90,bottom:170,left:Math.min(500,innerWidth*.42),right:60}}
+function hopBearing(d,i){if(!d.hops||!d.hops.length)return 29;const h=d.hops[Math.min(i,d.hops.length-1)];if(!h)return 29;const c=h.coords;if(i>=d.hops.length){return brg(c[Math.max(0,c.length-4)],c[c.length-1])}return brg(c[0],along(c,h.cum,Math.min(120,h.cum[h.cum.length-1])))}
+function overview(dur){
+  const days=st.day===0?DAYS:[DAYS[st.day-1]],b=new mapboxgl.LngLatBounds();
+  days.forEach(d=>{d.stops.forEach(s=>b.extend(LL(s.ll)));(d.hops||[]).forEach(h=>h.coords.forEach(c=>b.extend(c)))});
+  map.fitBounds(b,{padding:padOver(),pitch:52,bearing:29,duration:reduce?0:(dur??2600),essential:true,maxZoom:15.6});
+}
+function stopCam(i,dur){const d=DAYS[st.day-1],s=d.stops[i];map.easeTo({center:LL(s.ll),zoom:Z(),pitch:PITCH,bearing:hopBearing(d,i),padding:padTour(),duration:reduce?0:dur,essential:true})}
+
+/* ---------- tour ---------- */
+const DWELL=5200;
+function goOverview(dur){
+  cancelAnimationFrame(raf);st.fly=null;st.mode="over";st.playing=false;st.seq++;
+  hideCard();showHud(false);showHero(true);renderHero();setPins(-1);showLabels(true);
+  if(map&&st.ready){setDone(-1);overview(typeof dur==="number"?dur:undefined)}
+  $("#bar").style.opacity=st.day?1:0;$("#barI").style.width=st.day?"100%":"0";syncCtrl();
+}
+async function startTour(){
+  const d=DAYS[st.day-1];if(!d||!st.ready)return;
+  if(!d.hops){const day=st.day;await buildDay(d);if(st.day!==day||!d.hops||st.mode==="tour")return}
+  st.mode="tour";st.idx=0;st.playing=true;st.phase="arrive";showHero(false);showLabels(false);showHud(true);$("#bar").style.opacity=1;
+  setDone(0);setPins(0);setHud(0,0);hideCard();
+  thenArrive(0,()=>map.flyTo({center:LL(d.stops[0].ll),zoom:Z(),pitch:PITCH,bearing:hopBearing(d,0),padding:padTour(),duration:reduce?0:3200,essential:true,curve:1.6}));syncCtrl();
+}
+function arrive(i){if(st.mode!=="tour")return;st.idx=i;st.phase="dwell";st.dwellT=performance.now();setDone(i);setPins(i);setHud((DAYS[st.day-1].cumStop||[])[i]||0,i);showCard(i);syncCtrl();
+  const nd=DAYS[st.day-1];if(nd.stops[i+1])warmImg(nd.stops[i+1].wiki)}
+function next(){
+  const d=DAYS[st.day-1];if(!d||!st.ready)return;
+  if(st.mode!=="tour"){startTour();return}
+  if(st.phase!=="dwell")return;
+  if(st.idx>=d.stops.length-1){finish();return}
+  const h=d.hops[st.idx],L=h.cum[h.cum.length-1];
+  hideCard();st.phase="fly";
+  if(reduce){const to=st.idx+1;thenArrive(to,()=>stopCam(to,0));return}
+  st.fly={h,L,from:st.idx,start:performance.now(),dur:Math.min(11000,Math.max(2600,L/(h.ferry?650:230)*1000)),b:map.getBearing(),pad:padTour(),n:0};
+  if(trimOK){map.getSource("active").setData(line(h.coords));setTrim(0)}
+  syncCtrl();raf=requestAnimationFrame(flyStep);
+}
+function flyStep(now){
+  const f=st.fly;if(!f)return;
+  const t=Math.min(1,(now-f.start)/f.dur),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,dd=e*f.L;
+  const p=along(f.h.coords,f.h.cum,dd),ahead=along(f.h.coords,f.h.cum,Math.min(f.L,dd+90));
+  if(hav(p,ahead)>3)f.b=angLerp(f.b,brg(p,ahead),.06);
+  map.jumpTo({center:p,zoom:f.h.ferry?Math.max(14.4,Z()-1.4):Z(),pitch:PITCH,bearing:f.b,padding:f.pad});
+  if(trimOK)setTrim(dd/f.L);else if((f.n++)%3===0)setDone(f.from,f.from,dd);const d=DAYS[st.day-1];setHud(d.cumStop[f.from]+dd,f.from);
+  if(t<1)raf=requestAnimationFrame(flyStep);
+  else{st.fly=null;const to=f.from+1;thenArrive(to,()=>map.easeTo({center:LL(d.stops[to].ll),zoom:Z(),pitch:PITCH,bearing:to<d.hops.length?angLerp(f.b,hopBearing(d,to),.5):f.b,padding:padTour(),duration:900,essential:true}))}
+}
+function prev(){if(st.mode!=="tour"||st.idx===0||st.phase==="fly")return;const i=st.idx-1;st.phase="arrive";hideCard();thenArrive(i,()=>stopCam(i,1300))}
+function finish(){st.playing=false;goOverview();$("#hGo").innerHTML='<button class="btn gold" data-walk="'+st.day+'">Replay the walk</button>'+(st.day<4?'<button class="btn" data-day2="'+(st.day+1)+'">Next: Day '+(st.day+1)+"</button>":"")}
+function jumpTo(i){cancelAnimationFrame(raf);st.fly=null;st.mode="tour";st.playing=false;st.phase="arrive";showHero(false);showLabels(false);showHud(true);$("#bar").style.opacity=1;hideCard();thenArrive(i,()=>stopCam(i,1500));syncCtrl()}
+async function selectDay(n,quiet){
+  cancelAnimationFrame(raf);st.fly=null;st.day=n;st.mode="over";st.playing=false;renderDays();renderHero();hideCard();showHud(false);showHero(true);syncCtrl();
+  const days=n===0?DAYS:[DAYS[n-1]];
+  if(n)DAYS[n-1].stops.slice(0,2).forEach(s=>warmImg(s.wiki));
+  if(!map||!map.getSource("route"))return;
+  const waiting=!days.every(d=>d.hops);
+  if(waiting){["route","lamps","done"].forEach(id=>map.getSource(id).setData(EMPTY));clearActive()}
+  drawPins();if(!quiet)goOverview();
+  if(waiting){await Promise.all(days.map(buildDay));if(st.day!==n||!map||!map.getSource("route"))return;renderHero()}
+  drawLines();
+}
+
+/* ---------- start ---------- */
+function startMap(){
+  if(!window.mapboxgl){blocked();return}
+  mapboxgl.accessToken=TOKEN;
+  try{
+    map=new mapboxgl.Map({container:"map",style:"mapbox://styles/mapbox/standard",
+      config:{basemap:{lightPreset:"night",theme:THEME,showPointOfInterestLabels:false,showTransitLabels:false,showPlaceLabels:true,showRoadLabels:false,show3dObjects:true}},
+      center:[-73.981,40.7555],zoom:14.4,pitch:52,bearing:29,pixelRatio:Math.min(window.devicePixelRatio||1,MAX_PR),performanceMetricsCollection:false,logoPosition:"bottom-right",attributionControl:false});
+  }catch(e){fallback("This browser can't show the 3D map (it needs WebGL 2).");return}
+  map.addControl(new mapboxgl.AttributionControl({compact:true}),"bottom-right");
+  const me=map;setTimeout(()=>{if(map===me&&!$("#load").classList.contains("off")&&$("#setup").hidden)$("#loadT").textContent="Still loading. If nothing changes, check your internet connection or your Mapbox token."},20000);
+  let authFail=false;
+  map.on("error",e=>{const s=e&&e.error&&(e.error.status||(/401|403/.exec(String(e.error.message))||[])[0]);if((s==401||s==403)&&!authFail){authFail=true;store.set("nyw-token","");askToken("Mapbox didn't accept that token. Check that you copied the whole public token (it starts with pk.), and that this site's address is allowed in the token's URL restrictions.")}});
+  /* routes and photos don't need the map, so ask for all of them now, at the same time */
+  for(const d of DAYS)buildDay(d).then(()=>{if(st.day===0)renderHero()});
+  prefetchPhotos(DAYS.flatMap(d=>d.stops.map(s=>s.wiki)));
+  let shown=false;const reveal=()=>{if(shown||map!==me)return;shown=true;$("#load").classList.add("off")};
+  map.once("style.load",()=>{
+    addLayers();buildLabels();
+    if(SNOW&&!narrow()&&typeof map.setSnow==="function"&&!reduce){try{map.setSnow({density:.35,intensity:.6})}catch(e){}}
+    st.ready=true;selectDay(1,true);goOverview(0);
+    setTimeout(reveal,2500);
+  });
+  map.once("load",reveal);
+  map.on("dragstart",()=>{if(st.mode==="tour"&&st.phase==="dwell"){st.playing=false;syncCtrl()}});
+}
+function blocked(){
+  fallback("The 3D map can't load where this file is open right now.",
+  "<b>Open it from a web address instead.</b> File previews (like opening the file inside Claude, or in a phone's file viewer) block the outside map data the 3D city needs, and some also block buttons.<br><br>"+
+  "Quickest ways:<br>1. Drag the folder onto <a href=\"https://app.netlify.com/drop\" target=\"_blank\" rel=\"noopener\">app.netlify.com/drop</a> and open the link it gives you.<br>"+
+  "2. Or run <code>python3 -m http.server 8000</code> in the folder with index.html and open <code>http://localhost:8000</code> in Chrome, Edge, Safari or Firefox.");
+}
+function resetMap(){
+  cancelAnimationFrame(raf);st.fly=null;st.ready=false;st.mode="over";st.playing=false;st.seq++;st.gen++;
+  markers.forEach(m=>m.remove());markers=[];labMarkers.forEach(m=>m.remove());labMarkers=[];
+  if(map){try{map.remove()}catch(e){}map=null}
+  DAYS.forEach(d=>{d.p=null;d.hops=null;d.total=0;d.cumStop=null});trimOK=false;
+}
+function cleanToken(raw){const t=String(raw||"").replace(/\s+/g,""),m=t.match(/(?:pk|sk|tk)\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);return m?m[0]:t.replace(/^["'`]+|["'`;,]+$/g,"")}
+async function checkToken(v){
+  try{
+    const r=await fetch("https://api.mapbox.com/tokens/v2?access_token="+encodeURIComponent(v));
+    let j={};try{j=await r.json()}catch(e){}
+    if(j&&j.code==="TokenValid")return {ok:true};
+    if(r.status===403)return {ok:false,msg:"This token is locked to other web addresses. In your Mapbox account, add "+(location.origin&&location.origin!=="null"?location.origin:"this page's address")+" to the token's URL restrictions, or use the Default public token."};
+    if((j&&j.code)||r.status===401)return {ok:false,msg:"Mapbox says this token isn't valid"+(j&&j.code?" ("+String(j.code).slice(0,40)+")":"")+". Copy the Default public token again from account.mapbox.com/access-tokens."};
+    return {ok:true};
+  }catch(e){return {ok:false,msg:"This page couldn't reach Mapbox. If you opened the file inside a preview (like the one in Claude), open it from a web address instead (see the README). An ad blocker can also block Mapbox."}}
+}
+async function submitToken(){
+  const er=$("#setupErr"),btn=$("#tokGo"),v=cleanToken($("#tok").value);
+  const fail=m=>{er.hidden=false;er.textContent=m;btn.disabled=false;btn.textContent="Start"};
+  if(btn.disabled)return;
+  if(!v)return fail("Paste your token first.");
+  if(/^sk\./.test(v))return fail("That's a secret token (it starts with sk.). Use your public token, which starts with pk.");
+  if(!/^pk\./.test(v))return fail("That doesn't look like a Mapbox public token. It should start with pk.");
+  if(!window.mapboxgl){blocked();return}
+  btn.disabled=true;btn.textContent="Checking your token\u2026";er.hidden=true;
+  const res=await checkToken(v);
+  if(!res.ok)return fail(res.msg);
+  TOKEN=v;store.set("nyw-token",v);
+  $("#setup").hidden=true;$("#loadT").textContent="Loading the 3D city";$("#load").classList.remove("off");
+  btn.disabled=false;btn.textContent="Start";
+  resetMap();startMap();
+}
+function askToken(msg){
+  $("#load").classList.add("off");$("#setup").hidden=false;
+  const er=$("#setupErr");er.hidden=!msg;er.textContent=msg||"";setTimeout(()=>$("#tok").focus(),50);
+}
+$("#tokGo").addEventListener("click",submitToken);
+$("#tok").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();submitToken()}});
+
+/* ---------- controls ---------- */
+$("#days").addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(b&&st.ready)selectDay(+b.dataset.day)});
+$("#hero").addEventListener("click",async e=>{const w=e.target.closest("[data-walk]"),n2=e.target.closest("[data-day2]");if(!st.ready)return;if(w){const n=+w.dataset.walk;if(st.day!==n)await selectDay(n,true);startTour()}if(n2)selectDay(+n2.dataset.day2)});
+$("#bPlay").addEventListener("click",()=>{if(!st.ready||!st.day)return;if(st.mode!=="tour"){startTour();return}st.playing=!st.playing;if(st.playing&&st.phase==="dwell")st.dwellT=performance.now()-DWELL+700;syncCtrl()});
+$("#bNext").addEventListener("click",()=>{if(!st.ready)return;if(st.mode!=="tour"){startTour();return}next()});
+$("#bPrev").addEventListener("click",()=>{if(!st.ready)return;st.playing=false;prev();syncCtrl()});
+$("#bOver").addEventListener("click",()=>{if(st.ready)goOverview()});
+addEventListener("keydown",e=>{if(!st.ready||e.target.closest("input,textarea"))return;if(e.key==="ArrowRight")$("#bNext").click();else if(e.key==="ArrowLeft")$("#bPrev").click();else if(e.key===" "){e.preventDefault();$("#bPlay").click()}else if(e.key==="Escape")goOverview()});
+setInterval(()=>{if(st.mode==="tour"&&st.phase==="dwell"&&st.playing&&performance.now()-st.dwellT>DWELL)next()},250);
+
+renderDays();renderHero();syncCtrl();
+if(!window.mapboxgl)blocked();else if(!TOKEN)askToken();else startMap();
+}
+</script>
+</body>
+</html>
