@@ -29,6 +29,34 @@ a{color:inherit}
 .top::-webkit-scrollbar{display:none}
 .chip{pointer-events:auto;flex:none;min-height:42px;padding:0 16px;border-radius:21px;border:1px solid rgba(255,255,255,.18);background:rgba(10,15,32,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-weight:600;font-size:14px;white-space:nowrap}
 .chip[aria-pressed=true]{background:var(--gold);color:#1c1400;border-color:var(--gold)}
+/* the city menu button is the first chip and stays put while the chips scroll on a phone;
+   the mask hides chips that scroll into the gap to its left */
+.top{-webkit-mask-image:linear-gradient(90deg,transparent 16px,#000 16px);mask-image:linear-gradient(90deg,transparent 16px,#000 16px)}
+.chip.city{position:sticky;left:0;z-index:1;display:inline-flex;align-items:center;gap:8px;padding:0 15px 0 12px;background:rgba(10,15,32,.94);border-color:var(--line)}
+.chip.city svg{width:18px;height:18px;flex:none}
+.chip.city .cs{display:none}
+@media(max-width:700px){.chip.city .cl{display:none}.chip.city .cs{display:inline}}
+
+/* side menu: choose a city */
+.scrim{position:fixed;inset:0;z-index:24;background:rgba(3,6,14,.55);opacity:0;pointer-events:none;transition:opacity .3s}
+.scrim.on{opacity:1;pointer-events:auto}
+.side{position:fixed;z-index:25;left:0;top:0;bottom:0;width:min(340px,88vw);overflow:auto;padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px));background:rgba(9,13,28,.96);border-right:1.5px solid var(--line);box-shadow:24px 0 60px rgba(0,0,0,.55);transform:translateX(calc(-100% - 90px));transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.side.on{transform:none}
+.side h2{margin:4px 0 2px;font-weight:800;font-size:24px}
+.side .sm{margin:0 0 16px;color:var(--mut);font-size:13px;max-width:30ch}
+.sideX{position:absolute;right:12px;top:calc(14px + env(safe-area-inset-top,0px));width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.08);display:grid;place-items:center}
+.sideX svg{width:18px;height:18px}
+.cities{display:flex;flex-direction:column;gap:10px}
+.cityb{display:flex;align-items:center;gap:12px;width:100%;padding:8px;text-align:left;border-radius:16px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);transition:background .2s,border-color .2s}
+.cityb:hover{background:rgba(255,255,255,.08)}
+.cityb[aria-current=true]{border-color:var(--gold);background:rgba(255,195,77,.1)}
+.cityb .th{flex:none;width:84px;height:64px;border-radius:11px;background:linear-gradient(135deg,#1a2442,#2c3c6a) center/cover no-repeat}
+.cityb b{display:block;font-size:17px;font-weight:700;line-height:1.2}
+.cityb[aria-current=true] b{color:var(--gold)}
+.cityb .ct span{display:block;font-size:12.5px;line-height:1.35;color:var(--mut)}
+.cityb .ct span:first-of-type{color:#e6e9f2;font-weight:600}
+.cred{margin:16px 0 0;font-size:11px;color:rgba(185,192,212,.8)}
+.cred a{color:inherit}
 
 /* overview title */
 .hero{position:fixed;z-index:15;left:24px;top:84px;width:min(440px,calc(100% - 48px));transition:opacity .35s,transform .35s;pointer-events:none}
@@ -160,7 +188,15 @@ a{color:inherit}
 </head>
 <body>
 <div id="map" aria-label="3D map of New York with your walking routes"></div>
-<nav class="top" id="days" aria-label="Choose a day"></nav>
+<nav class="top" id="days" aria-label="Choose a city and a day"></nav>
+<div class="scrim" id="scrim"></div>
+<aside class="side" id="side" role="dialog" aria-modal="true" aria-labelledby="sideH" inert>
+  <button class="sideX" id="sideX" aria-label="Close the city menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <h2 id="sideH">Choose a city</h2>
+  <p class="sm">Each city has its own walking days, flown in 3D at night.</p>
+  <div class="cities" id="cityList"></div>
+  <p class="cred" id="sideCred"></p>
+</aside>
 <section class="hero" id="hero" aria-live="polite">
   <div class="pill"><b id="hDate">Jan 6 to 9, 2027</b><span id="hPlace">New York</span></div>
   <h1 id="hTitle">Your NYC Walks<span>in 3D</span></h1>
@@ -211,8 +247,9 @@ const narrow=()=>innerWidth<=700;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 
-/* ---------- the trip ---------- */
-const DAYS=[
+/* ---------- the cities ---------- */
+/* New York: your trip */
+const NYC_DAYS=[
 {n:1,chip:"Day 1, Wed",name:"Midtown Lights",span:"7 hours",note:"Your overnight bus arrives at 10:30 AM. End the day under the Rockefeller tree, lit until Jan 9.",
 stops:[
 {n:"Port Authority Bus Terminal",ll:[40.7570,-73.9903],t:"10:30 AM",dur:"Arrive",wiki:"Port Authority Bus Terminal",sub:"Your overnight bus pulls in",gtk:"Arrives 10:30 AM from Dayton",d:"At Q4, take the E train to Queens Plaza to drop bags. At Pod Times Square it's a one-block walk."},
@@ -249,18 +286,74 @@ stops:[
 {n:"SoHo",ll:[40.7247,-73.9990],t:"11:15 AM",dur:"1 hr",wiki:"SoHo, Manhattan",sub:"Cast-iron streets for wandering",gtk:"Free. Prince and Greene Sts",d:"Prince, Spring and Greene Streets."},
 {n:"Little Italy",ll:[40.7205,-73.9970],t:"12:15 PM",dur:"30 min",wiki:"Little Italy, Manhattan",sub:"Mulberry Street and cannoli",gtk:"Cannoli at Ferrara, 195 Grand St",d:"Mulberry St between Broome and Canal."},
 {n:"Chinatown",ll:[40.7146,-73.9978],t:"12:45 PM",dur:"1 hr",wiki:"Chinatown, Manhattan",sub:"Lanterns and vegetarian dim sum",gtk:"24 Pell St is cash only",d:"Vegetarian Dim Sum House, or The Original Buddha Bodai at 5 Mott St. Leave by 1:45 PM for the 3:10 PM bus."}]}];
-/* Getting there: the bus trip to New York. It's its own section (id "go") rather than part of DAYS,
+/* Getting there: the bus trip to New York. It's its own section (id "go") rather than part of the days,
    so st.day===0 still means "All days", DAYS[n-1] still means Day n, and "All days" stays in Manhattan.
    Coordinates are from the Mapbox Geocoding API: Fairborn city center (Fairborn, OH) and the
    rooftop match for 5136 Salem Ave, Trotwood, OH 45426. Port Authority matches Day 1's first stop. */
-const TRIP={id:"go",chip:"Getting there",title:"Getting there",name:"The night bus to New York",span:"Overnight",date:"Tue Jan 5, 2027",place:"Fairborn to New York",travel:"driving",
+const NYC_TRIP={id:"go",chip:"Getting there",title:"Getting there",name:"The night bus to New York",span:"Overnight",date:"Tue Jan 5, 2027",place:"Fairborn to New York",travel:"driving",
 note:"Leave Fairborn about 5:15 PM by Uber or Lyft, catch the 6:10 PM Greyhound in Trotwood, and wake up at Port Authority at 10:30 AM Wednesday.",
 stops:[
 {n:"Fairborn",ll:[39.827838,-84.023716],z:13,p:50,t:"Tue, about 5:15 PM",dur:"Uber or Lyft",wiki:"Fairborn, Ohio",sub:"Your ride to the bus station",gtk:"Estimated $35 to $50 each way (not a live quote)",d:"About 20 miles via I-70, 25 to 35 minutes. Cheaper option: RTA local bus. Routes 2, 8, 9, 70 and 71 stop at \"Salem Av @ Greyhound\", connecting through Wright Stop Plaza downtown. That takes 2+ hours with luggage."},
 {n:"Dayton Trotwood Bus Station",ll:[39.817436,-84.27831],mode:"car",z:13.5,p:50,t:"Tue, 6:10 PM",dur:"Greyhound departs",wiki:"Dayton Trotwood Bus Station",sub:"Board the direct Greyhound to New York",gtk:"$145.98 for two plus a $3.99 booking fee",d:"5136 Salem Ave, Trotwood, OH 45426. Indoor station, open 7:30 AM to 11 PM. That fare is what we saw when we checked on Dec 6. It changes as seats sell."},
 {n:"Port Authority Bus Terminal",ll:[40.7570,-73.9903],mode:"bus",b:29,t:"Wed, 10:30 AM",dur:"Arrive",wiki:"Port Authority Bus Terminal",sub:"The overnight Greyhound pulls into Manhattan",gtk:"About 16 hours 20 minutes, overnight",d:"Greyhound, direct: departs Tue Jan 5 at 6:10 PM and arrives Wed Jan 6 at 10:30 AM. The line on the map is the approximate highway route, not the bus's exact roads. Day 1 starts right here."}]};
-const ALL=[TRIP,...DAYS];
-const LABS=[["Times Square",40.7580,-73.9855],["Empire State",40.7484,-73.9857],["Rockefeller Center",40.7587,-73.9787],["Central Park",40.7812,-73.9665],["Chrysler",40.7516,-73.9755],["One World Trade",40.7130,-74.0132],["Statue of Liberty",40.6892,-74.0445],["Brooklyn Bridge",40.7061,-73.9969],["Chinatown",40.7158,-73.9965],["Washington Sq",40.7308,-73.9973]];
+const NYC_LABS=[["Times Square",40.7580,-73.9855],["Empire State",40.7484,-73.9857],["Rockefeller Center",40.7587,-73.9787],["Central Park",40.7812,-73.9665],["Chrysler",40.7516,-73.9755],["One World Trade",40.7130,-74.0132],["Statue of Liberty",40.6892,-74.0445],["Brooklyn Bridge",40.7061,-73.9969],["Chinatown",40.7158,-73.9965],["Washington Sq",40.7308,-73.9973]];
+
+/* Chicago and San Francisco: sample tours of the classic sights, with suggested times and no dates.
+   Coordinates are from Wikipedia and the Mapbox geocoder. Tips stay general so they don't go out of date. */
+const CHI_DAYS=[
+{n:1,chip:"Day 1",name:"The Loop and the Lakefront",span:"About 6 hours",note:"Start 103 floors up, walk through the Loop to the Bean, and end with the skyline from the lake at sunset.",
+stops:[
+{n:"Willis Tower",ll:[41.8789,-87.6358],t:"10:00 AM",dur:"1 hr",wiki:"Willis Tower",sub:"The Ledge, 103 floors up",gtk:"Skydeck tickets are timed. Book ahead",d:"The Skydeck entrance is on Jackson Blvd. On a clear day you can see four states."},
+{n:"Art Institute of Chicago",ll:[41.87944,-87.62389],t:"11:30 AM",dur:"2 hr",wiki:"Art Institute of Chicago Building",sub:"The bronze lions on Michigan Avenue",gtk:"Paid entry. Allow at least 2 hours",d:"Home to Nighthawks, A Sunday on La Grande Jatte and American Gothic."},
+{n:"Cloud Gate",ll:[41.8827,-87.62333],t:"1:45 PM",dur:"30 min",wiki:"Millennium Park",sub:"The Bean, in Millennium Park",gtk:"Free. Look up from underneath",d:"The steel sculpture mirrors the skyline. Walk under the arch to see your reflection repeat."},
+{n:"Jay Pritzker Pavilion",ll:[41.88306,-87.62194],t:"2:15 PM",dur:"20 min",wiki:"Jay Pritzker Pavilion",sub:"Frank Gehry's steel bandshell",gtk:"Free concerts on the lawn in summer",d:"Then cross the winding BP Bridge toward the lake."},
+{n:"Buckingham Fountain",ll:[41.87579,-87.61894],t:"3:00 PM",dur:"20 min",wiki:"Buckingham Fountain",sub:"Grant Park's grand fountain",gtk:"Free. The water runs in the warm months",d:"One of the largest fountains in the world, in the middle of Grant Park."},
+{n:"Adler Planetarium",ll:[41.86639,-87.60667],t:"4:00 PM",dur:"Sunset",wiki:"Adler Planetarium",sub:"The best skyline view in Chicago",gtk:"The lakefront view outside is free",d:"Walk out along the Museum Campus past the Field Museum and the Shedd Aquarium."}]},
+{n:2,chip:"Day 2",name:"The River and the Magnificent Mile",span:"About 6 hours",note:"Navy Pier, the Riverwalk, then north up Michigan Avenue to the 94th floor and the beach.",
+stops:[
+{n:"Navy Pier",ll:[41.89173,-87.60745],t:"10:00 AM",dur:"1 hr",wiki:"Navy Pier",sub:"A lakefront pier with a Ferris wheel",gtk:"Free to walk the pier. The wheel is paid",d:"The Centennial Wheel is near the pier's entrance on Grand Avenue."},
+{n:"Chicago Riverwalk",ll:[41.8879,-87.6239],t:"11:30 AM",dur:"1 hr",wiki:"Chicago Riverwalk",sub:"Cafés and boats along the river",gtk:"Architecture boat tours leave from here",d:"The path runs along the south bank of the Chicago River, below street level."},
+{n:"Wrigley Building",ll:[41.88971,-87.62486],t:"12:45 PM",dur:"15 min",wiki:"Wrigley Building",sub:"The white clock tower at the river",gtk:"Floodlit white at night",d:"Across Michigan Avenue is the Gothic Tribune Tower."},
+{n:"Magnificent Mile",ll:[41.89535,-87.62432],t:"1:00 PM",dur:"About 2 hr",wiki:"Magnificent Mile",sub:"Michigan Avenue's shopping mile",gtk:"Free to stroll. Busiest on weekends",d:"Flagship stores, hotels and lunch spots from the river north to Oak Street."},
+{n:"Chicago Water Tower",ll:[41.89717,-87.62442],t:"3:00 PM",dur:"15 min",wiki:"Chicago Water Tower",sub:"It survived the Great Chicago Fire of 1871",gtk:"Free to see. Right on Michigan Avenue",d:"The limestone tower is one of the few buildings left from before the fire."},
+{n:"360 Chicago",ll:[41.8988,-87.623],t:"3:30 PM",dur:"1 hr",wiki:"875 North Michigan Avenue",sub:"The 94th-floor observation deck",gtk:"Paid. TILT leans you out over the city",d:"In the former John Hancock Center, at 875 North Michigan Avenue."},
+{n:"Oak Street Beach",ll:[41.903,-87.623],t:"5:00 PM",dur:"Sunset",wiki:"Oak Street Beach",sub:"Sand at the end of the Mag Mile",gtk:"Free. Walk through the underpass at Oak St",d:"The beach curves along Lake Michigan with the skyline right behind it."}]}];
+const CHI_LABS=[["Willis Tower",41.8789,-87.6358],["Trump Tower",41.8889,-87.6264],["Merchandise Mart",41.8884,-87.6355],["Chicago Theatre",41.88528,-87.62778],["Union Station",41.8786,-87.6402],["Millennium Park",41.8825,-87.6225],["Tribune Tower",41.8904,-87.6237],["Navy Pier",41.89139,-87.59972],["Soldier Field",41.8623,-87.6167],["Grant Park",41.87583,-87.61889]];
+const SF_DAYS=[
+{n:1,chip:"Day 1",name:"Chinatown to Telegraph Hill",span:"About 6 hours",note:"From Union Square through the Dragon Gate and Chinatown to North Beach, up to Coit Tower, then down the crooked block of Lombard Street.",
+stops:[
+{n:"Union Square",ll:[37.78806,-122.4075],t:"10:00 AM",dur:"Start",wiki:"Union Square, San Francisco",sub:"The heart of downtown",gtk:"Cable cars turn around a few blocks south",d:"The Powell Street cable car turnaround is at Powell and Market."},
+{n:"Dragon Gate",ll:[37.79059,-122.4056],t:"10:30 AM",dur:"15 min",wiki:"Chinatown, San Francisco",sub:"The gate into Chinatown",gtk:"Free. Grant Avenue starts here",d:"Walk north up Grant Avenue under the red lanterns."},
+{n:"Portsmouth Square",ll:[37.7947,-122.4053],t:"11:00 AM",dur:"1 hr",wiki:"Portsmouth Square",sub:"Chinatown's living room",gtk:"Free. Watch the card and chess games",d:"Dim sum and bakeries are all around the square."},
+{n:"City Lights Bookstore",ll:[37.79763,-122.40658],t:"12:15 PM",dur:"30 min",wiki:"City Lights Bookstore",sub:"The Beat poets' bookstore",gtk:"Free to browse. Poetry room upstairs",d:"On Columbus Avenue, where Chinatown meets North Beach."},
+{n:"Washington Square",ll:[37.80087,-122.41],t:"1:00 PM",dur:"Lunch",wiki:"Saints Peter and Paul Church, San Francisco",sub:"North Beach's lawn",gtk:"Saints Peter and Paul Church faces the lawn",d:"Pick up focaccia or a slice nearby and eat on the grass."},
+{n:"Coit Tower",ll:[37.8025,-122.40583],t:"2:30 PM",dur:"1 hr",wiki:"Coit Tower",sub:"Murals and a 360° view",gtk:"The murals are free. The elevator is paid",d:"It's a steep climb up Telegraph Hill. Look for the bay, Alcatraz and both bridges from the top."},
+{n:"Lombard Street",ll:[37.8021,-122.4187],t:"4:00 PM",dur:"30 min",wiki:"Lombard Street (San Francisco)",sub:"The crooked block",gtk:"Free. Walk the steps on either side",d:"Eight hairpin turns between Hyde and Leavenworth Streets."}]},
+{n:2,chip:"Day 2",name:"The Waterfront to the Golden Gate",span:"About 7 hours",note:"A long, flat walk along the bay: the Ferry Building, the sea lions, Ghirardelli, then Crissy Field to the Golden Gate Bridge.",
+stops:[
+{n:"Ferry Building",ll:[37.79554,-122.39344],t:"9:30 AM",dur:"1 hr",wiki:"San Francisco Ferry Building",sub:"The clock tower on the Embarcadero",gtk:"Food halls inside, and a market some mornings",d:"Coffee and breakfast inside, then walk north along the Embarcadero."},
+{n:"Pier 39",ll:[37.80898,-122.4103],t:"11:00 AM",dur:"45 min",wiki:"Pier 39",sub:"Sea lions on the docks",gtk:"Free. The sea lions are on K-Dock",d:"Alcatraz is right across the water."},
+{n:"Fisherman's Wharf",ll:[37.80833,-122.41556],t:"12:00 PM",dur:"Lunch",wiki:"Fisherman's Wharf, San Francisco",sub:"Clam chowder in a bread bowl",gtk:"The antique arcade Musée Mécanique is free to enter",d:"Seafood stands line Jefferson Street."},
+{n:"Ghirardelli Square",ll:[37.8059,-122.423],t:"1:15 PM",dur:"30 min",wiki:"Ghirardelli Square",sub:"Chocolate in an old factory",gtk:"Free to wander. Sundaes at the original shop",d:"Look back for a view over Aquatic Park and the bay."},
+{n:"Palace of Fine Arts",ll:[37.80278,-122.44833],t:"2:30 PM",dur:"30 min",wiki:"Palace of Fine Arts",sub:"A Roman-style rotunda by a lagoon",gtk:"Free. Built for the 1915 world's fair",d:"Walk around the lagoon, then head north to the bay."},
+{n:"Crissy Field",ll:[37.8042,-122.4597],t:"3:15 PM",dur:"45 min",wiki:"Presidio of San Francisco",sub:"A bayside path with bridge views",gtk:"Free. Flat path along the beach",d:"The bridge gets bigger with every step."},
+{n:"Golden Gate Bridge",ll:[37.80775,-122.47486],t:"4:15 PM",dur:"Sunset",wiki:"Golden Gate Bridge",sub:"Walk out over the Golden Gate",gtk:"Free to walk on. Walkers use the east sidewalk",d:"Start at the Welcome Center plaza by the south end. It's about 1.7 miles to the far side."}]}];
+const SF_LABS=[["Transamerica Pyramid",37.7952,-122.4028],["Salesforce Tower",37.7899,-122.3969],["Coit Tower",37.8025,-122.40583],["Alcatraz",37.82667,-122.42278],["Bay Bridge",37.7985,-122.3772],["Oracle Park",37.77861,-122.38917],["Golden Gate Bridge",37.81972,-122.47861],["Ferry Building",37.79554,-122.39344],["Exploratorium",37.8014,-122.3976],["Chinatown",37.7941,-122.4078]];
+/* each city: its days, an optional Getting there trip, landmark labels, and the text and camera angle for its overview.
+   brg is the overview camera heading (Manhattan's street grid runs about 29 degrees east of north). */
+const CITIES=[
+{id:"nyc",name:"New York",short:"NYC",doc:"NYC Walks in 3D",photo:"Manhattan",tag:"Your trip · Jan 5 to 9, 2027",blurb:"The overnight bus, then four walking days",brg:29,snow:true,load:"Lighting up Manhattan",
+  date:"Jan 6 to 9, 2027",title:"Your NYC Walks",days:NYC_DAYS,trip:NYC_TRIP,labs:NYC_LABS,allSmall:"Ferry rides to Liberty and Ellis Island included",allText:"Pick a day to fly its route, stop by stop."},
+{id:"chicago",name:"Chicago",short:"Chicago",doc:"Chicago Walks in 3D",photo:"Grant Park (Chicago)",tag:"Sample tour · Illinois",blurb:"The Loop, the lakefront and the Mag Mile",brg:340,snow:true,load:"Lighting up the Loop",
+  date:"Sample tour",title:"Chicago Walks",days:CHI_DAYS,trip:null,labs:CHI_LABS,allSmall:"The Loop, the lakefront and the Magnificent Mile",allText:"A sample plan of the classic sights. Pick a day to fly its route, stop by stop."},
+{id:"sf",name:"San Francisco",short:"SF",doc:"San Francisco Walks in 3D",photo:"Golden Gate Bridge",tag:"Sample tour · California",blurb:"Chinatown, the hills and the Golden Gate",brg:15,snow:false,load:"Lighting up San Francisco",
+  date:"Sample tour",title:"San Francisco Walks",days:SF_DAYS,trip:null,labs:SF_LABS,allSmall:"Chinatown, North Beach and the walk to the Golden Gate",allText:"A sample plan of the classic sights. Pick a day to fly its route, stop by stop."}];
+const secsOf=c=>c.trip?[c.trip,...c.days]:c.days;
+const CITY_ALIAS={"new-york":"nyc","newyork":"nyc","san-francisco":"sf","sanfrancisco":"sf","california":"sf","chi":"chicago"};
+/* the city on screen. These four change together when you pick another city in the side menu. */
+let CITY,DAYS,TRIP,LABS;
+function setCity(id){const c=CITIES.find(x=>x.id===id)||CITIES[0];CITY=c;DAYS=c.days;TRIP=c.trip;LABS=c.labs;document.title=c.doc;$("#map").setAttribute("aria-label","3D map of "+c.name+" with the walking routes")}
+function startCity(){const h=location.hash.slice(1).toLowerCase(),fromHash=CITY_ALIAS[h]||h;return CITIES.some(c=>c.id===fromHash)?fromHash:(store.get("nyw-city")||"nyc")}
 
 /* ---------- geometry helpers (coordinates are [lng, lat]) ---------- */
 const R=6371008.8,rad=x=>x*Math.PI/180,deg=x=>x*180/Math.PI;
@@ -282,6 +375,7 @@ const fmtKm=m=>(m/1000).toFixed(1)+" km",miles=m=>{const x=m/1609.34;return x>=1
 /* sections: st.day is 0 (All days), 1 to 4 (DAYS), or "go" (Getting there) */
 const isTrip=()=>st.day==="go";
 const secOf=n=>n==="go"?TRIP:DAYS[n-1];
+let navOpen=false;
 const cur=()=>secOf(st.day);
 const shownDays=()=>st.day===0?DAYS:[cur()];
 const dayId=v=>v==="go"?"go":+v;
@@ -362,15 +456,21 @@ async function photoFor(t){if(cachedPhoto(t))return photoCache[t];await (photoWa
 const warmImg=t=>photoFor(t).then(p=>{if(p)new Image().src=p.src});
 
 /* ---------- UI ---------- */
-function renderDays(){$("#days").innerHTML=[[TRIP.id,TRIP.chip],[0,"All days"],...DAYS.map(d=>[d.n,d.chip])].map(([n,t])=>'<button class="chip" data-day="'+n+'" aria-pressed="'+(st.day===n)+'">'+t+"</button>").join("")}
+const ICON_MENU='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+function renderDays(){
+  const chips=[...(TRIP?[[TRIP.id,TRIP.chip]]:[]),[0,"All days"],...DAYS.map(d=>[d.n,d.chip])];
+  $("#days").innerHTML='<button class="chip city" id="cityBtn" aria-haspopup="dialog" aria-controls="side" aria-expanded="'+navOpen+'" aria-label="Choose a city. Showing '+esc(CITY.name)+'">'+ICON_MENU+'<span class="cl">'+esc(CITY.name)+'</span><span class="cs">'+esc(CITY.short)+"</span></button>"+
+    chips.map(([n,t])=>'<button class="chip" data-day="'+n+'" aria-pressed="'+(st.day===n)+'">'+t+"</button>").join("");
+}
 function renderHero(){
   const sec=st.day===0?null:cur();
-  $("#hDate").textContent=sec&&sec.date||"Jan 6 to 9, 2027";$("#hPlace").textContent=sec&&sec.place||"New York";
+  $("#hDate").textContent=sec&&sec.date||CITY.date;$("#hPlace").textContent=sec&&sec.place||CITY.name;
   if(st.day===0){
     const tot=DAYS.reduce((a,d)=>a+(d.total||0),0),ns=DAYS.reduce((a,d)=>a+d.stops.length,0);
-    $("#hTitle").innerHTML="Your NYC Walks<span>Four days in 3D</span>";
-    $("#hText").textContent="Pick a day to fly its route, stop by stop.";
-    $("#hStats").innerHTML=(tot?miles(tot)+" miles · ":"")+ns+" stops · 4 days<small>Ferry rides to Liberty and Ellis Island included</small>";
+    const nd=DAYS.length,word=["","One","Two","Three","Four","Five","Six","Seven"][nd]||nd;
+    $("#hTitle").innerHTML=esc(CITY.title)+"<span>"+word+" day"+(nd>1?"s":"")+" in 3D</span>";
+    $("#hText").textContent=CITY.allText;
+    $("#hStats").innerHTML=(tot?miles(tot)+" miles · ":"")+ns+" stops · "+nd+" day"+(nd>1?"s":"")+"<small>"+esc(CITY.allSmall)+"</small>";
     $("#hGo").innerHTML=DAYS.map(d=>'<button class="btn'+(d.n===1?" gold":"")+'" data-walk="'+d.n+'">Day '+d.n+"</button>").join("");
   }else{
     const d=sec;
@@ -419,7 +519,7 @@ function syncCtrl(){
 }
 function fallback(why,box){
   $("#load").classList.add("off");$("#setup").hidden=true;const f=$("#fallback");f.hidden=false;
-  f.innerHTML='<div style="max-width:640px;margin:0 auto"><h1 style="font-weight:800;margin:0">Your NYC Walks</h1><p style="color:#dfe3ee;font-weight:600">'+why+"</p></div>"+(box?'<div class="why">'+box+"</div>":"")+'<div style="max-width:640px;margin:0 auto"><p style="color:#b9c0d4">Here are the routes as a list in the meantime.</p></div>'+ALL.map(d=>'<h2 style="max-width:640px;margin:24px auto 0">'+esc(d.title||"Day "+d.n)+": "+esc(d.name)+"</h2><ol>"+d.stops.map(s=>"<li><b>"+esc(s.n)+"</b>, "+s.t+". "+esc(s.sub)+'. <span style="color:#ffc34d">'+esc(s.gtk)+'</span> <a href="'+dirUrl(s.ll,d.travel)+'" target="_blank" rel="noopener">Directions</a></li>').join("")+"</ol>").join("");
+  f.innerHTML='<div style="max-width:640px;margin:0 auto"><h1 style="font-weight:800;margin:0">'+esc(CITY.title)+'</h1><p style="color:#dfe3ee;font-weight:600">'+why+"</p></div>"+(box?'<div class="why">'+box+"</div>":"")+'<div style="max-width:640px;margin:0 auto"><p style="color:#b9c0d4">Here are the routes as a list in the meantime.</p></div>'+CITIES.flatMap(c=>secsOf(c).map(d=>[c,d])).map(([c,d])=>'<h2 style="max-width:640px;margin:24px auto 0">'+esc(c.name)+", "+esc(d.title||"Day "+d.n)+": "+esc(d.name)+"</h2><ol>"+d.stops.map(s=>"<li><b>"+esc(s.n)+"</b>, "+s.t+". "+esc(s.sub)+'. <span style="color:#ffc34d">'+esc(s.gtk)+'</span> <a href="'+dirUrl(s.ll,d.travel)+'" target="_blank" rel="noopener">Directions</a></li>').join("")+"</ol>").join("");
 }
 
 /* ---------- map layers ---------- */
@@ -541,12 +641,12 @@ function hopDur(h,L){
 /* phones: frame the stop in the clear space between the distance counter and the card strip */
 function padTour(){if(narrow())return {top:130,bottom:260,left:24,right:24};return {top:60,bottom:170,left:Math.min(440,innerWidth*.4),right:40}}
 function padOver(){return narrow()?{top:Math.min(320,innerHeight*.42),bottom:170,left:30,right:30}:{top:90,bottom:170,left:Math.min(500,innerWidth*.42),right:60}}
-function hopBearing(d,i){if(!d.hops||!d.hops.length)return 29;const h=d.hops[Math.min(i,d.hops.length-1)];if(!h)return 29;const c=h.coords;if(i>=d.hops.length){return brg(c[Math.max(0,c.length-4)],c[c.length-1])}return brg(c[0],along(c,h.cum,Math.min(120,h.cum[h.cum.length-1])))}
+function hopBearing(d,i){if(!d.hops||!d.hops.length)return CITY.brg;const h=d.hops[Math.min(i,d.hops.length-1)];if(!h)return CITY.brg;const c=h.coords;if(i>=d.hops.length){return brg(c[Math.max(0,c.length-4)],c[c.length-1])}return brg(c[0],along(c,h.cum,Math.min(120,h.cum[h.cum.length-1])))}
 function overview(dur){
   const days=shownDays(),b=new mapboxgl.LngLatBounds(),trip=isTrip();
   days.forEach(d=>{d.stops.forEach(s=>b.extend(LL(s.ll)));(d.hops||[]).forEach(h=>h.coords.forEach(c=>b.extend(c)))});
   /* the trip spans Ohio to New York, so it's framed flatter and north-up */
-  map.fitBounds(b,{padding:padOver(),pitch:trip?30:52,bearing:trip?0:29,duration:reduce?0:(dur??2600),essential:true,maxZoom:15.6});
+  map.fitBounds(b,{padding:padOver(),pitch:trip?30:52,bearing:trip?0:CITY.brg,duration:reduce?0:(dur??2600),essential:true,maxZoom:15.6});
 }
 function stopCam(i,dur){const d=cur(),s=d.stops[i];map.easeTo({center:LL(s.ll),...camAt(d,i),padding:padTour(),duration:reduce?0:dur,essential:true})}
 
@@ -611,19 +711,20 @@ function flyStep(now){
 }
 function prev(){if(st.mode!=="tour"||st.idx===0||st.phase==="fly")return;const i=st.idx-1;st.phase="arrive";hideCard();thenArrive(i,()=>stopCam(i,1300))}
 function finish(){
-  st.playing=false;const was=st.day,nx=isTrip()?1:(was<4?was+1:0);goOverview();
+  st.playing=false;const was=st.day,nx=isTrip()?1:(was<DAYS.length?was+1:0);goOverview();
   $("#hGo").innerHTML='<button class="btn gold" data-walk="'+was+'">'+(isTrip()?"Replay the trip":"Replay the walk")+"</button>"+(nx?'<button class="btn" data-day2="'+nx+'">Next: Day '+nx+"</button>":"");
 }
 function jumpTo(i){cancelAnimationFrame(raf);st.fly=null;st.mode="tour";st.playing=false;st.phase="arrive";showHero(false);showLabels(false);showHud(true);$("#bar").style.opacity=1;hideCard();thenArrive(i,()=>stopCam(i,1500));syncCtrl()}
-async function selectDay(n,quiet){
+async function selectDay(n,quiet,dur){
   cancelAnimationFrame(raf);st.fly=null;st.day=n;st.mode="over";st.playing=false;document.body.classList.toggle("in-trip",n==="go");renderDays();renderHero();hideCard();showHud(false);showHero(true);syncCtrl();
   const days=n===0?DAYS:[secOf(n)];
   if(n)secOf(n).stops.slice(0,2).forEach(s=>warmImg(s.wiki));
   if(!map||!map.getSource("route"))return;
   const waiting=!days.every(d=>d.hops);
   if(waiting){["route","lamps","done"].forEach(id=>map.getSource(id).setData(EMPTY));clearActive()}
-  drawPins();if(!quiet)goOverview();
-  if(waiting){await Promise.all(days.map(buildDay));if(st.day!==n||!map||!map.getSource("route"))return;renderHero()}
+  drawPins();if(!quiet)goOverview(dur);
+  const city=CITY;
+  if(waiting){await Promise.all(days.map(buildDay));if(st.day!==n||CITY!==city||!map||!map.getSource("route"))return;renderHero()}
   drawLines();
 }
 
@@ -645,6 +746,49 @@ async function basemapStyle(){
     return {version:8,imports:[{id:"basemap",url:STD,data:s}],sources:{},layers:[]};
   }catch(e){return STD}
 }
+/* ask for the city's routes and photos all at once */
+function loadCity(){
+  const c=CITY;
+  for(const d of secsOf(c))buildDay(d).then(()=>{if(CITY===c&&(st.day===0||st.day===d.id))renderHero()});
+  prefetchPhotos(secsOf(c).flatMap(d=>d.stops.map(s=>s.wiki)));
+}
+/* light snow for the winter cities (never in San Francisco), on laptops and desktops only */
+function applySnow(){
+  if(!map||typeof map.setSnow!=="function")return;
+  try{map.setSnow(SNOW&&CITY.snow&&!narrow()&&!reduce?{density:.35,intensity:.6}:null)}catch(e){}
+}
+/* ---------- side menu: choose a city ---------- */
+function renderCities(){
+  $("#cityList").innerHTML=CITIES.map(c=>'<button class="cityb" data-city="'+c.id+'" aria-current="'+(c===CITY)+'"><span class="th" data-photo="'+esc(c.photo)+'"></span><span class="ct"><b>'+esc(c.name)+"</b><span>"+esc(c.tag)+"</span><span>"+esc(c.blurb)+"</span></span></button>").join("");
+  const cred=[];
+  Promise.all(CITIES.map(async c=>{const ph=await photoFor(c.photo);if(!ph)return;
+    const th=$('#cityList [data-photo="'+CSS.escape(c.photo)+'"]');if(th)th.style.backgroundImage='url("'+ph.src.replace(/"/g,"%22")+'")';
+    cred.push('<a href="'+esc(ph.link)+'" target="_blank" rel="noopener">'+esc(c.name)+": "+esc(ph.credit)+"</a>")})).then(()=>{$("#sideCred").innerHTML=cred.length?"Photos: "+cred.join(" · "):""});
+}
+function openNav(){
+  if(navOpen)return;navOpen=true;renderCities();
+  const sd=$("#side");sd.inert=false;sd.classList.add("on");$("#scrim").classList.add("on");$("#cityBtn")?.setAttribute("aria-expanded","true");
+  setTimeout(()=>($('#cityList [aria-current="true"]')||$("#sideX")).focus(),60);
+}
+function closeNav(){
+  if(!navOpen)return;navOpen=false;
+  const sd=$("#side");sd.classList.remove("on");sd.inert=true;$("#scrim").classList.remove("on");
+  const b=$("#cityBtn");if(b){b.setAttribute("aria-expanded","false");b.focus({preventScroll:true})}
+}
+async function selectCity(id){
+  closeNav();
+  const c=CITIES.find(x=>x.id===id);if(!c||c===CITY)return;
+  setCity(c.id);store.set("nyw-city",c.id);try{history.replaceState(null,"","#"+c.id)}catch(e){}
+  if(!map||!st.ready){st.day=1;renderDays();renderHero();return}
+  labMarkers.forEach(m=>m.remove());labMarkers=[];buildLabels();
+  applySnow();loadCity();
+  /* a longer flight, since it crosses the country */
+  selectDay(1,false,6000);
+}
+$("#cityList").addEventListener("click",e=>{const b=e.target.closest("[data-city]");if(b)selectCity(b.dataset.city)});
+$("#sideX").addEventListener("click",closeNav);
+$("#scrim").addEventListener("click",closeNav);
+
 async function startMap(){
   if(!window.mapboxgl){blocked();return}
   mapboxgl.accessToken=TOKEN;
@@ -655,19 +799,18 @@ async function startMap(){
       config:{basemap:{lightPreset:"night",theme:THEME,showPointOfInterestLabels:false,showTransitLabels:false,showPlaceLabels:true,showRoadLabels:false,show3dObjects:true,show3dFacades:true,colorBuildings:BUILDING_COLOR,
         /* 3D trees and footpaths are nearly invisible at night but cost about 10% of each frame, so they're off */
         show3dTrees:false,showPedestrianRoads:false}},
-      center:[-73.981,40.7555],zoom:14.4,pitch:52,bearing:29,pixelRatio:Math.min(window.devicePixelRatio||1,MAX_PR),performanceMetricsCollection:false,logoPosition:"bottom-right",attributionControl:false});
+      center:LL(DAYS[0].stops[0].ll),zoom:14.4,pitch:52,bearing:CITY.brg,pixelRatio:Math.min(window.devicePixelRatio||1,MAX_PR),performanceMetricsCollection:false,logoPosition:"bottom-right",attributionControl:false});
   }catch(e){fallback("This browser can't show the 3D map (it needs WebGL 2).");return}
   map.addControl(new mapboxgl.AttributionControl({compact:true}),"bottom-right");
   const me=map;setTimeout(()=>{if(map===me&&!$("#load").classList.contains("off")&&$("#setup").hidden)$("#loadT").textContent="Still loading. If nothing changes, check your internet connection or your Mapbox token."},20000);
   let authFail=false;
   map.on("error",e=>{const s=e&&e.error&&(e.error.status||(/401|403/.exec(String(e.error.message))||[])[0]);if((s==401||s==403)&&!authFail){authFail=true;store.set("nyw-token","");askToken("Mapbox didn't accept that token. Check that you copied the whole public token (it starts with pk.), and that this site's address is allowed in the token's URL restrictions.")}});
   /* routes and photos don't need the map, so ask for all of them now, at the same time */
-  for(const d of ALL)buildDay(d).then(()=>{if(st.day===0||st.day===d.id)renderHero()});
-  prefetchPhotos(ALL.flatMap(d=>d.stops.map(s=>s.wiki)));
+  loadCity();
   let shown=false;const reveal=()=>{if(shown||map!==me)return;shown=true;$("#load").classList.add("off")};
   map.once("style.load",()=>{
     addLayers();buildLabels();
-    if(SNOW&&!narrow()&&typeof map.setSnow==="function"&&!reduce){try{map.setSnow({density:.35,intensity:.6})}catch(e){}}
+    applySnow();
     st.ready=true;selectDay(1,true);goOverview(0);
     setTimeout(reveal,2500);
   });
@@ -686,7 +829,7 @@ function resetMap(){
   cancelAnimationFrame(raf);st.fly=null;st.ready=false;st.mode="over";st.playing=false;st.seq++;st.gen++;
   markers.forEach(m=>m.remove());markers=[];labMarkers.forEach(m=>m.remove());labMarkers=[];
   if(map){try{map.remove()}catch(e){}map=null}
-  ALL.forEach(d=>{d.p=null;d.hops=null;d.total=0;d.cumStop=null});trimOK=false;
+  CITIES.flatMap(secsOf).forEach(d=>{d.p=null;d.hops=null;d.total=0;d.cumStop=null});trimOK=false;
 }
 function cleanToken(raw){const t=String(raw||"").replace(/\s+/g,""),m=t.match(/(?:pk|sk|tk)\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);return m?m[0]:t.replace(/^["'`]+|["'`;,]+$/g,"")}
 async function checkToken(v){
@@ -723,15 +866,16 @@ $("#tokGo").addEventListener("click",submitToken);
 $("#tok").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();submitToken()}});
 
 /* ---------- controls ---------- */
-$("#days").addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(b&&st.ready)selectDay(dayId(b.dataset.day))});
+$("#days").addEventListener("click",e=>{if(e.target.closest("#cityBtn")){navOpen?closeNav():openNav();return}const b=e.target.closest("[data-day]");if(b&&st.ready)selectDay(dayId(b.dataset.day))});
 $("#hero").addEventListener("click",async e=>{const w=e.target.closest("[data-walk]"),n2=e.target.closest("[data-day2]");if(!st.ready)return;if(w){const n=dayId(w.dataset.walk);if(st.day!==n)await selectDay(n,true);startTour()}if(n2)selectDay(dayId(n2.dataset.day2))});
 $("#bPlay").addEventListener("click",()=>{if(!st.ready||!st.day)return;if(st.mode!=="tour"){startTour();return}st.playing=!st.playing;if(st.playing&&st.phase==="dwell")st.dwellT=performance.now()-DWELL+700;syncCtrl()});
 $("#bNext").addEventListener("click",()=>{if(!st.ready)return;if(st.mode!=="tour"){startTour();return}next()});
 $("#bPrev").addEventListener("click",()=>{if(!st.ready)return;st.playing=false;prev();syncCtrl()});
 $("#bOver").addEventListener("click",()=>{if(st.ready)goOverview()});
-addEventListener("keydown",e=>{if(!st.ready||e.target.closest("input,textarea"))return;if(e.key==="ArrowRight")$("#bNext").click();else if(e.key==="ArrowLeft")$("#bPrev").click();else if(e.key===" "){e.preventDefault();$("#bPlay").click()}else if(e.key==="Escape")goOverview()});
+addEventListener("keydown",e=>{if(navOpen){if(e.key==="Escape")closeNav();else if(e.key==="Tab"){const f=[...$("#side").querySelectorAll("button,a[href]")],a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}}return}if(!st.ready||e.target.closest("input,textarea"))return;if(e.key==="ArrowRight")$("#bNext").click();else if(e.key==="ArrowLeft")$("#bPrev").click();else if(e.key===" "){e.preventDefault();$("#bPlay").click()}else if(e.key==="Escape")goOverview()});
 setInterval(()=>{if(st.mode==="tour"&&st.phase==="dwell"&&st.playing&&performance.now()-st.dwellT>DWELL)next()},250);
 
+setCity(startCity());$("#load b").textContent=CITY.load;
 renderDays();renderHero();syncCtrl();
 if(!window.mapboxgl)blocked();else if(!TOKEN)askToken();else startMap();
 }

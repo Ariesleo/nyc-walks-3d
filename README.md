@@ -2,6 +2,8 @@
 
 This is a one-page website that flies through your trip to New York (the overnight bus on Jan 5) and your four NYC walking days (Jan 6 to 9, 2027) on a night-time 3D map of Manhattan. It has real 3D buildings, a gold route that follows real streets, numbered gold pins, a photo card at every stop, and a distance counter, like the reel you liked.
 
+It also has two sample cities, Chicago and San Francisco, with two walking days each. You pick a city from the side menu.
+
 The site is two files: `index.html` (the page) and `config.js` (your token and settings). There's nothing to install or build.
 
 ---
@@ -69,7 +71,9 @@ Anyone can read a token that sits inside a website. To stop other sites from usi
 
 ## How to use the page
 
-- **Day chips** along the top: pick Getting there (the rideshare and overnight bus from Ohio), All days, or Day 1 to 4. The page opens on Day 1, and All days covers only the four days in Manhattan.
+- **City menu**: the first button in the top row (with the three lines) opens a side menu with New York, Chicago and San Francisco. Pick one and the camera flies across the country to it. The page remembers your last city, and each city has its own link: add `#nyc`, `#chicago` or `#sf` to the site address.
+- **Chicago and San Francisco** are sample tours of the classic sights, with suggested times and no dates. Their tips stay general (free or paid, where to look) and don't list prices or opening hours, so check those before you go.
+- **Day chips** along the top: pick Getting there (the rideshare and overnight bus from Ohio), All days, or Day 1 to 4. The page opens on Day 1, and All days covers only the four days in Manhattan. The sample cities have All days, Day 1 and Day 2.
 - **Start the walk**: the camera flies along the route and stops at each place with a photo card. It moves on by itself after a few seconds.
 - **Controls** at the bottom: back, play or pause, next, and Overview.
 - **Tap a gold pin** to jump straight to that stop. Each pin shows the stop's name above its number. When names would overlap, the less important one fades out until there's room; the current stop's name is gold and always shows.
@@ -85,10 +89,10 @@ These settings are in `config.js`:
 | Setting | What it does |
 |---|---|
 | `theme` | `"default"` is the reel's look: a navy night city with warm lit windows. `"monochrome"` is black and grey, and `"faded"` is a softer version of default. |
-| `snow` | `true` adds light snow on laptops and desktops. Set it to `false` to turn it off. |
+| `snow` | `true` adds light snow on laptops and desktops, in New York and Chicago only (never in San Francisco). Set it to `false` to turn it off. |
 | `maxPixelRatio` | How sharp the map is on high-resolution screens. Change `2` to `1` if the fly-through feels choppy. |
 
-The trip itself is in the `DAYS` list inside `index.html`. Each stop looks like this:
+Each city's days are lists inside `index.html`: `NYC_DAYS` (your trip), `CHI_DAYS` and `SF_DAYS`. Each stop looks like this:
 
 ```js
 {n:"Times Square", ll:[40.7580,-73.9855], t:"12:00 PM", dur:"45 min",
@@ -99,7 +103,9 @@ The trip itself is in the `DAYS` list inside `index.html`. Each stop looks like 
 - `ll` is latitude, then longitude. You can copy both from Google Maps by right-clicking a spot.
 - `wiki` is the Wikipedia article the photo comes from.
 - `gtk` is the red "Good to know" line.
-- `via` (optional) adds points the route has to pass through, and `mode:"f"` marks a ferry ride, which is drawn as a dashed blue line. The Getting there stops are in `TRIP`, just above, where `mode:"car"` is the rideshare (gold) and `mode:"bus"` is the bus (white-blue).
+- `via` (optional) adds points the route has to pass through, and `mode:"f"` marks a ferry ride, which is drawn as a dashed blue line. The Getting there stops are in `NYC_TRIP`, just below the NYC days, where `mode:"car"` is the rideshare (gold) and `mode:"bus"` is the bus (white-blue).
+- The landmark names on the map (the dark labels without numbers) are in `NYC_LABS`, `CHI_LABS` and `SF_LABS`.
+- The `CITIES` list ties each city together: its name, its days, the photo and text in the side menu, the overview's text, the camera's heading (`brg`), and whether it snows. To add a city, add its days and labels, then add an entry to `CITIES`.
 
 ## Where things come from
 
@@ -110,7 +116,7 @@ The trip itself is in the `DAYS` list inside `index.html`. Each stop looks like 
 
 ## Cost
 
-Mapbox's pricing page lists the first 50,000 web map loads each month as free. Directions requests have their own free amount. Check https://www.mapbox.com/pricing for the current numbers and any limits on your account. A personal trip site uses only a tiny fraction of this. Each new visitor loads the map once and makes about 24 route requests.
+Mapbox's pricing page lists the first 50,000 web map loads each month as free. Directions requests have their own free amount. Check https://www.mapbox.com/pricing for the current numbers and any limits on your account. A personal trip site uses only a tiny fraction of this. Each new visitor loads the map once and makes about 24 route requests for New York, plus about 12 for each other city they open.
 
 ## If something goes wrong
 
@@ -125,5 +131,5 @@ Mapbox's pricing page lists the first 50,000 web map loads each month as free. D
 ## Good to know
 
 - This page can't run inside a Claude artifact, because artifacts block outside map data. It has to be hosted somewhere like Netlify or GitHub Pages.
-- **Speed:** all walking routes and photos are requested at once when the page opens, the city appears as soon as it can be drawn, and routes and photos are saved in the browser, so later visits are faster. The 3D city itself is the heaviest part. If it feels slow on a laptop, set `maxPixelRatio` to `1` and `snow` to `false` in `config.js`.
+- **Speed:** the city's walking routes and photos are requested at once when it opens, the city appears as soon as it can be drawn, and routes and photos are saved in the browser, so later visits are faster. The 3D city itself is the heaviest part. If it feels slow on a laptop, set `maxPixelRatio` to `1` and `snow` to `false` in `config.js`.
 - It was tested with a stand-in for Mapbox, which covers the tour logic, cards, counter and controls. The real 3D render was not previewed before it was handed over, so open it once yourself and check how it looks.
