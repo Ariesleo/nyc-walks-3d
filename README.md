@@ -26,6 +26,8 @@ Open `config.js` and paste your token between the quotes on this line:
 
 (If you leave it empty, the page asks for a token the first time it opens and keeps it in that browser only.)
 
+On GitHub Pages, keep it empty and use a repository secret instead, as described in step 4. That way the token isn't in your repo's files.
+
 ## 3. Try it on your computer
 
 Open a terminal in this folder and run one of these:
@@ -47,10 +49,11 @@ It's better to use a small local server like this than to double-click the file,
 2. Drag this whole folder onto the page.
 3. Netlify gives you a link like `https://something.netlify.app`.
 
-**GitHub Pages**
-1. Make a new public repository and upload all the files (`index.html`, `config.js`, `README.md`).
-2. Go to Settings, then Pages, choose "Deploy from a branch", pick `main` and `/ (root)`, and save.
-3. Your site appears at `https://<your-username>.github.io/<repo-name>/` after a minute or two.
+**GitHub Pages** (how this site is published)
+1. Make a new public repository and push all the files, including `.github/workflows/deploy.yml`.
+2. In the repository, go to Settings, then Secrets and variables, then Actions, and add a repository secret named `MAPBOX_TOKEN` with your `pk.` token.
+3. Go to Settings, then Pages, and set Source to "GitHub Actions".
+4. Every push to `main` now publishes the site. The workflow adds the token to `config.js` in the published copy only. Your site appears at `https://<your-username>.github.io/<repo-name>/` a minute or two after each push. You can follow progress in the repository's Actions tab.
 
 **Vercel** works too: run `npx vercel` in this folder and follow the prompts.
 
@@ -80,7 +83,7 @@ These settings are in `config.js`:
 
 | Setting | What it does |
 |---|---|
-| `theme` | `"monochrome"` is the closest to the reel's navy look. `"faded"` and `"default"` show more color. |
+| `theme` | `"default"` is the reel's look: a navy night city with warm lit windows. `"monochrome"` is black and grey, and `"faded"` is a softer version of default. |
 | `snow` | `true` adds light snow on laptops and desktops. Set it to `false` to turn it off. |
 | `maxPixelRatio` | How sharp the map is on high-resolution screens. Change `2` to `1` if the fly-through feels choppy. |
 

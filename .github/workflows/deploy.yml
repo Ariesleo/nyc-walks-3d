@@ -1,0 +1,50 @@
+# Publishes the site to GitHub Pages on every push to main.
+# It adds the Mapbox token from the MAPBOX_TOKEN repository secret to config.js
+# in the published copy only, so the token never sits in this repo's files.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Add the Mapbox token to config.js
+        env:
+          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$MAPBOX_TOKEN" | grep -Eq '^pk\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'; then
+            echo "::error::The MAPBOX_TOKEN secret is missing or isn't a public token (it must start with pk.)."
+            exit 1
+          fi
+          mkdir _site
+          cp index.html _site/
+          sed "s|mapboxToken: \"\"|mapboxToken: \"$MAPBOX_TOKEN\"|" config.js > _site/config.js
+          grep -q 'mapboxToken: "pk\.' _site/config.js || { echo "::error::Couldn't find mapboxToken in config.js."; exit 1; }
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
