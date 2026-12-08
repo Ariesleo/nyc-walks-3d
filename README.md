@@ -72,7 +72,8 @@ Anyone can read a token that sits inside a website. To stop other sites from usi
 - **Day chips** along the top: pick Getting there (the rideshare and overnight bus from Ohio), All days, or Day 1 to 4. The page opens on Day 1, and All days covers only the four days in Manhattan.
 - **Start the walk**: the camera flies along the route and stops at each place with a photo card. It moves on by itself after a few seconds.
 - **Controls** at the bottom: back, play or pause, next, and Overview.
-- **Tap a gold pin** to jump straight to that stop.
+- **Tap a gold pin** to jump straight to that stop. Each pin shows the stop's name above its number. When names would overlap, the less important one fades out until there's room; the current stop's name is gold and always shows.
+- **On a phone**, the stop card is a slim strip at the bottom so the 3D city stays in view, and the distance counter sits at the top right. Tap the strip (or its arrow) for the full card with the photo, details and Directions; that pauses the tour. Tap the arrow again to shrink it.
 - **Keyboard**: right and left arrows move between stops, Space plays or pauses, Esc goes back to the overview.
 - **Directions** on a card opens Google Maps walking directions to that stop.
 - You can drag the map at any time. Right-drag (or drag with two fingers) tilts and turns it.
