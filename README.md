@@ -1,6 +1,6 @@
 # NYC Walks in 3D
 
-This is a one-page website that flies through your four NYC walking days (Jan 6 to 9, 2027) on a night-time 3D map of Manhattan. It has real 3D buildings, a gold route that follows real streets, numbered gold pins, a photo card at every stop, and a distance counter, like the reel you liked.
+This is a one-page website that flies through your trip to New York (the overnight bus on Jan 5) and your four NYC walking days (Jan 6 to 9, 2027) on a night-time 3D map of Manhattan. It has real 3D buildings, a gold route that follows real streets, numbered gold pins, a photo card at every stop, and a distance counter, like the reel you liked.
 
 The site is two files: `index.html` (the page) and `config.js` (your token and settings). There's nothing to install or build.
 
@@ -69,7 +69,7 @@ Anyone can read a token that sits inside a website. To stop other sites from usi
 
 ## How to use the page
 
-- **Day chips** along the top: pick All days or Day 1 to 4.
+- **Day chips** along the top: pick Getting there (the rideshare and overnight bus from Ohio), All days, or Day 1 to 4. The page opens on Day 1, and All days covers only the four days in Manhattan.
 - **Start the walk**: the camera flies along the route and stops at each place with a photo card. It moves on by itself after a few seconds.
 - **Controls** at the bottom: back, play or pause, next, and Overview.
 - **Tap a gold pin** to jump straight to that stop.
@@ -98,18 +98,18 @@ The trip itself is in the `DAYS` list inside `index.html`. Each stop looks like 
 - `ll` is latitude, then longitude. You can copy both from Google Maps by right-clicking a spot.
 - `wiki` is the Wikipedia article the photo comes from.
 - `gtk` is the red "Good to know" line.
-- `via` (optional) adds points the route has to pass through, and `mode:"f"` marks a ferry ride, which is drawn as a dashed blue line.
+- `via` (optional) adds points the route has to pass through, and `mode:"f"` marks a ferry ride, which is drawn as a dashed blue line. The Getting there stops are in `TRIP`, just above, where `mode:"car"` is the rideshare (gold) and `mode:"bus"` is the bus (white-blue).
 
 ## Where things come from
 
 - **3D buildings, landmarks and night lighting**: the Mapbox Standard map style.
-- **Walking routes**: the Mapbox Directions API (walking). Each browser saves the routes after the first visit, so a returning visitor doesn't ask for them again. If a route request fails, the page draws a straight line for that stretch instead.
+- **Walking routes**: the Mapbox Directions API (walking). Getting there uses the driving profile instead, and its bus leg is an approximate highway route, not the bus's exact roads. Each browser saves the routes after the first visit, so a returning visitor doesn't ask for them again. If a route request fails, the page draws a straight line for that stretch instead.
 - **Photos**: the main image of each place's Wikipedia article, using only freely licensed photos. Each card credits the photographer and license and links to the photo's page. If no photo is found, the card shows the stop number instead.
 - **Distances**: measured along the routes Mapbox returns, so they're real walking distances.
 
 ## Cost
 
-Mapbox's pricing page lists the first 50,000 web map loads each month as free. Directions requests have their own free amount. Check https://www.mapbox.com/pricing for the current numbers and any limits on your account. A personal trip site uses only a tiny fraction of this. Each new visitor loads the map once and makes about 22 route requests.
+Mapbox's pricing page lists the first 50,000 web map loads each month as free. Directions requests have their own free amount. Check https://www.mapbox.com/pricing for the current numbers and any limits on your account. A personal trip site uses only a tiny fraction of this. Each new visitor loads the map once and makes about 24 route requests.
 
 ## If something goes wrong
 

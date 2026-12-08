@@ -83,6 +83,9 @@ a{color:inherit}
 .pin.day b{width:auto;padding:0 10px;border-radius:14px;font-size:12px}
 .lab{pointer-events:none;white-space:nowrap;font-weight:600;font-size:13px;color:#e6e9f2;background:rgba(10,15,32,.66);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:3px 10px;transition:opacity .3s}
 .labs-off .lab{opacity:0}
+/* Getting there starts in Ohio, so the NYC labels are hidden for the whole section.
+   !important because Mapbox sets each marker's opacity inline. */
+.in-trip .lab{visibility:hidden!important}
 
 /* distance + controls */
 .hud{position:fixed;z-index:14;left:24px;bottom:118px;pointer-events:none;text-shadow:0 2px 16px rgba(0,0,0,.85);transition:opacity .3s}
@@ -130,7 +133,7 @@ a{color:inherit}
 <div id="map" aria-label="3D map of New York with your walking routes"></div>
 <nav class="top" id="days" aria-label="Choose a day"></nav>
 <section class="hero" id="hero" aria-live="polite">
-  <div class="pill"><b>Jan 6 to 9, 2027</b>New York</div>
+  <div class="pill"><b id="hDate">Jan 6 to 9, 2027</b><span id="hPlace">New York</span></div>
   <h1 id="hTitle">Your NYC Walks<span>in 3D</span></h1>
   <p id="hText">Four days of walking routes for two, from the night bus arrival at Port Authority to dim sum in Chinatown.</p>
   <div class="stats" id="hStats"></div>
@@ -217,6 +220,17 @@ stops:[
 {n:"SoHo",ll:[40.7247,-73.9990],t:"11:15 AM",dur:"1 hr",wiki:"SoHo, Manhattan",sub:"Cast-iron streets for wandering",gtk:"Free. Prince and Greene Sts",d:"Prince, Spring and Greene Streets."},
 {n:"Little Italy",ll:[40.7205,-73.9970],t:"12:15 PM",dur:"30 min",wiki:"Little Italy, Manhattan",sub:"Mulberry Street and cannoli",gtk:"Cannoli at Ferrara, 195 Grand St",d:"Mulberry St between Broome and Canal."},
 {n:"Chinatown",ll:[40.7146,-73.9978],t:"12:45 PM",dur:"1 hr",wiki:"Chinatown, Manhattan",sub:"Lanterns and vegetarian dim sum",gtk:"24 Pell St is cash only",d:"Vegetarian Dim Sum House, or The Original Buddha Bodai at 5 Mott St. Leave by 1:45 PM for the 3:10 PM bus."}]}];
+/* Getting there: the bus trip to New York. It's its own section (id "go") rather than part of DAYS,
+   so st.day===0 still means "All days", DAYS[n-1] still means Day n, and "All days" stays in Manhattan.
+   Coordinates are from the Mapbox Geocoding API: Fairborn city center (Fairborn, OH) and the
+   rooftop match for 5136 Salem Ave, Trotwood, OH 45426. Port Authority matches Day 1's first stop. */
+const TRIP={id:"go",chip:"Getting there",title:"Getting there",name:"The night bus to New York",span:"Overnight",date:"Tue Jan 5, 2027",place:"Fairborn to New York",travel:"driving",
+note:"Leave Fairborn about 5:15 PM by Uber or Lyft, catch the 6:10 PM Greyhound in Trotwood, and wake up at Port Authority at 10:30 AM Wednesday.",
+stops:[
+{n:"Fairborn",ll:[39.827838,-84.023716],z:13,p:50,t:"Tue, about 5:15 PM",dur:"Uber or Lyft",wiki:"Fairborn, Ohio",sub:"Your ride to the bus station",gtk:"Estimated $35 to $50 each way (not a live quote)",d:"About 20 miles via I-70, 25 to 35 minutes. Cheaper option: RTA local bus. Routes 2, 8, 9, 70 and 71 stop at \"Salem Av @ Greyhound\", connecting through Wright Stop Plaza downtown. That takes 2+ hours with luggage."},
+{n:"Dayton Trotwood Bus Station",ll:[39.817436,-84.27831],mode:"car",z:13.5,p:50,t:"Tue, 6:10 PM",dur:"Greyhound departs",wiki:"Dayton Trotwood Bus Station",sub:"Board the direct Greyhound to New York",gtk:"$145.98 for two plus a $3.99 booking fee",d:"5136 Salem Ave, Trotwood, OH 45426. Indoor station, open 7:30 AM to 11 PM. That fare is what we saw when we checked on Dec 6. It changes as seats sell."},
+{n:"Port Authority Bus Terminal",ll:[40.7570,-73.9903],mode:"bus",b:29,t:"Wed, 10:30 AM",dur:"Arrive",wiki:"Port Authority Bus Terminal",sub:"The overnight Greyhound pulls into Manhattan",gtk:"About 16 hours 20 minutes, overnight",d:"Greyhound, direct: departs Tue Jan 5 at 6:10 PM and arrives Wed Jan 6 at 10:30 AM. The line on the map is the approximate highway route, not the bus's exact roads. Day 1 starts right here."}]};
+const ALL=[TRIP,...DAYS];
 const LABS=[["Times Square",40.7580,-73.9855],["Empire State",40.7484,-73.9857],["Rockefeller Center",40.7587,-73.9787],["Central Park",40.7812,-73.9665],["Chrysler",40.7516,-73.9755],["One World Trade",40.7130,-74.0132],["Statue of Liberty",40.6892,-74.0445],["Brooklyn Bridge",40.7061,-73.9969],["Chinatown",40.7158,-73.9965],["Washington Sq",40.7308,-73.9973]];
 
 /* ---------- geometry helpers (coordinates are [lng, lat]) ---------- */
@@ -235,14 +249,22 @@ let TOKEN=MAPBOX_TOKEN||store.get("nyw-token")||"";
 const st={day:1,mode:"over",idx:0,phase:"dwell",playing:false,fly:null,dwellT:0,ready:false,seq:0,gen:0};
 function thenArrive(i,move){const my=++st.seq;map.once("moveend",()=>{if(my===st.seq&&st.mode==="tour")arrive(i)});move()}
 let map=null,markers=[],labMarkers=[],raf=0,trimOK=false;
-const fmtKm=m=>(m/1000).toFixed(1)+" km",miles=m=>(m/1609.34).toFixed(1);
+const fmtKm=m=>(m/1000).toFixed(1)+" km",miles=m=>{const x=m/1609.34;return x>=100?Math.round(x).toLocaleString("en-US"):x.toFixed(1)};
+/* sections: st.day is 0 (All days), 1 to 4 (DAYS), or "go" (Getting there) */
+const isTrip=()=>st.day==="go";
+const secOf=n=>n==="go"?TRIP:DAYS[n-1];
+const cur=()=>secOf(st.day);
+const shownDays=()=>st.day===0?DAYS:[cur()];
+const dayId=v=>v==="go"?"go":+v;
 
-/* ---------- routes along real streets (Mapbox Directions, walking) ---------- */
-async function walkPath(pts){
-  const q=pts.map(p=>p[1].toFixed(5)+","+p[0].toFixed(5)).join(";"),ck="nyw-dir-"+q,hit=store.get(ck);
+/* ---------- routes along real streets (Mapbox Directions) ---------- */
+/* segment mode -> [Directions profile, overview]. The bus leg is hundreds of miles, so it's simplified. */
+const PROFILE={w:["walking","full"],car:["driving","full"],bus:["driving","simplified"]};
+async function routePath(pts,profile,ov){
+  const q=pts.map(p=>p[1].toFixed(5)+","+p[0].toFixed(5)).join(";"),ck="nyw-dir-"+profile+"-"+ov+"-"+q,hit=store.get(ck);
   if(hit){try{return JSON.parse(hit)}catch(e){}}
   try{
-    const r=await fetch("https://api.mapbox.com/directions/v5/mapbox/walking/"+q+"?geometries=geojson&overview=full&access_token="+encodeURIComponent(TOKEN));
+    const r=await fetch("https://api.mapbox.com/directions/v5/mapbox/"+profile+"/"+q+"?geometries=geojson&overview="+ov+"&access_token="+encodeURIComponent(TOKEN));
     if(!r.ok)throw new Error(r.status);
     const j=await r.json(),c=j.routes&&j.routes[0]&&j.routes[0].geometry.coordinates;
     if(!c||c.length<2)throw new Error("no route");
@@ -253,10 +275,10 @@ function buildDay(d){return d.p||(d.p=buildDayNow(d,st.gen))}
 async function buildDayNow(d,gen){
   const hops=await Promise.all(d.stops.slice(1).map(async(s,j)=>{
     const i=j+1,raw=[d.stops[i-1].ll,...(s.via||[]),s.ll],groups=[];
-    for(let k=1;k<raw.length;k++){const m=(s.mode==="f"||raw[k][2]==="f")?"f":"w",g=groups[groups.length-1];if(g&&g.m===m)g.p.push(raw[k]);else groups.push({m,p:[raw[k-1],raw[k]]})}
-    const segs=await Promise.all(groups.map(async g=>({m:g.m,c:g.m==="w"?await walkPath(g.p):chaikin(g.p.map(LL))})));
+    for(let k=1;k<raw.length;k++){const m=raw[k][2]||s.mode||"w",g=groups[groups.length-1];if(g&&g.m===m)g.p.push(raw[k]);else groups.push({m,p:[raw[k-1],raw[k]]})}
+    const segs=await Promise.all(groups.map(async g=>({m:g.m,c:PROFILE[g.m]?await routePath(g.p,...PROFILE[g.m]):chaikin(g.p.map(LL))})));
     let coords=[];segs.forEach(sg=>{coords=coords.concat(coords.length?sg.c.slice(1):sg.c)});
-    return {to:i,segs,coords,cum:cumOf(coords),ferry:segs.some(sg=>sg.m==="f")};
+    return {to:i,segs,coords,cum:cumOf(coords),ferry:segs.some(sg=>sg.m==="f"),mode:s.mode||"w"};
   }));
   if(gen!==st.gen)return;
   const cs=[0];hops.forEach(h=>cs.push(cs[cs.length-1]+h.cum[h.cum.length-1]));
@@ -296,8 +318,10 @@ async function photoFor(t){if(cachedPhoto(t))return photoCache[t];await (photoWa
 const warmImg=t=>photoFor(t).then(p=>{if(p)new Image().src=p.src});
 
 /* ---------- UI ---------- */
-function renderDays(){$("#days").innerHTML=[[0,"All days"],...DAYS.map(d=>[d.n,d.chip])].map(([n,t])=>'<button class="chip" data-day="'+n+'" aria-pressed="'+(st.day===n)+'">'+t+"</button>").join("")}
+function renderDays(){$("#days").innerHTML=[[TRIP.id,TRIP.chip],[0,"All days"],...DAYS.map(d=>[d.n,d.chip])].map(([n,t])=>'<button class="chip" data-day="'+n+'" aria-pressed="'+(st.day===n)+'">'+t+"</button>").join("")}
 function renderHero(){
+  const sec=st.day===0?null:cur();
+  $("#hDate").textContent=sec&&sec.date||"Jan 6 to 9, 2027";$("#hPlace").textContent=sec&&sec.place||"New York";
   if(st.day===0){
     const tot=DAYS.reduce((a,d)=>a+(d.total||0),0),ns=DAYS.reduce((a,d)=>a+d.stops.length,0);
     $("#hTitle").innerHTML="Your NYC Walks<span>Four days in 3D</span>";
@@ -305,37 +329,37 @@ function renderHero(){
     $("#hStats").innerHTML=(tot?miles(tot)+" miles · ":"")+ns+" stops · 4 days<small>Ferry rides to Liberty and Ellis Island included</small>";
     $("#hGo").innerHTML=DAYS.map(d=>'<button class="btn'+(d.n===1?" gold":"")+'" data-walk="'+d.n+'">Day '+d.n+"</button>").join("");
   }else{
-    const d=DAYS[st.day-1];
-    $("#hTitle").innerHTML="Day "+d.n+"<span>"+esc(d.name)+"</span>";
+    const d=sec;
+    $("#hTitle").innerHTML=esc(d.title||"Day "+d.n)+"<span>"+esc(d.name)+"</span>";
     $("#hText").textContent=d.note;
-    $("#hStats").innerHTML=(d.total?miles(d.total)+" miles · ":"")+d.stops.length+" stops · "+d.span+"<small>"+esc(d.stops[0].n)+" to "+esc(d.stops[d.stops.length-1].n)+(d.stops.some(s=>s.mode==="f")?", ferry included":"")+"</small>";
-    $("#hGo").innerHTML='<button class="btn gold" data-walk="'+d.n+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>Start the walk</button>';
+    $("#hStats").innerHTML=(d.total?miles(d.total)+" miles · ":"")+d.stops.length+" stops · "+d.span+"<small>"+esc(d.stops[0].n)+" to "+esc(d.stops[d.stops.length-1].n)+(d.stops.some(s=>s.mode==="f")?", ferry included":"")+(d.stops.some(s=>s.mode==="bus")?", overnight bus":"")+"</small>";
+    $("#hGo").innerHTML='<button class="btn gold" data-walk="'+(d.id||d.n)+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>'+(d.id?"Start the trip":"Start the walk")+"</button>";
   }
 }
 const showHero=on=>$("#hero").classList.toggle("off",!on);
-const dirUrl=ll=>"https://www.google.com/maps/dir/?api=1&travelmode=walking&destination="+ll[0]+","+ll[1];
+const dirUrl=(ll,mode)=>"https://www.google.com/maps/dir/?api=1&travelmode="+(mode||"walking")+"&destination="+ll[0]+","+ll[1];
 async function showCard(i){
-  const d=DAYS[st.day-1],s=d.stops[i];if(!s)return;
+  const d=cur(),s=d.stops[i];if(!s)return;
   const c=$("#card");
-  c.innerHTML='<div class="pic" id="pic"><div class="ph">'+(i+1)+'</div><i>What you’ll see</i></div><div class="cb"><div class="cn"><span class="num">'+(i+1)+"</span><h2>"+esc(s.n)+'</h2></div><p class="sub">'+esc(s.sub)+'</p><p class="when">'+s.t+", "+s.dur+'</p><div class="gtk"><small>Good to know</small><b>'+esc(s.gtk)+'</b></div><p class="more">'+esc(s.d)+'</p><div class="cact"><a class="btn" href="'+dirUrl(s.ll)+'" target="_blank" rel="noopener">Directions</a><button class="btn" id="cMore">More</button></div></div>';
+  c.innerHTML='<div class="pic" id="pic"><div class="ph">'+(i+1)+'</div><i>What you’ll see</i></div><div class="cb"><div class="cn"><span class="num">'+(i+1)+"</span><h2>"+esc(s.n)+'</h2></div><p class="sub">'+esc(s.sub)+'</p><p class="when">'+s.t+", "+s.dur+'</p><div class="gtk"><small>Good to know</small><b>'+esc(s.gtk)+'</b></div><p class="more">'+esc(s.d)+'</p><div class="cact"><a class="btn" href="'+dirUrl(s.ll,d.travel)+'" target="_blank" rel="noopener">Directions</a><button class="btn" id="cMore">More</button></div></div>';
   c.classList.remove("off","full");c.dataset.i=i;
   const ph=await photoFor(s.wiki);
   if(ph&&c.dataset.i==String(i)&&$("#pic")){const img=new Image();img.alt=s.n;img.decoding="async";img.onload=()=>{const p=$("#pic");if(!p||c.dataset.i!=String(i))return;p.querySelector(".ph")?.remove();p.prepend(img);const a=document.createElement("a");a.className="cr";a.href=ph.link;a.target="_blank";a.rel="noopener";a.textContent="Photo: "+ph.credit;p.appendChild(a)};img.src=ph.src}
 }
 const hideCard=()=>$("#card").classList.add("off");
 $("#card").addEventListener("click",e=>{if(e.target.id==="cMore"){const c=$("#card");c.classList.toggle("full");e.target.textContent=c.classList.contains("full")?"Less":"More"}});
-function setHud(m,i){const d=DAYS[st.day-1];if(!d)return;$("#dist").textContent=fmtKm(m);$("#stopN").textContent="Stop "+(i+1)+" of "+d.stops.length;$("#barI").style.width=(d.total?Math.min(100,m/d.total*100):0)+"%"}
+function setHud(m,i){const d=cur();if(!d)return;$("#dist").textContent=isTrip()?miles(m)+" mi":fmtKm(m);$("#stopN").textContent="Stop "+(i+1)+" of "+d.stops.length;$("#barI").style.width=(d.total?Math.min(100,m/d.total*100):0)+"%"}
 const showHud=on=>$("#hud").classList.toggle("off",!on);
 const ICON_PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>',ICON_PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
 function syncCtrl(){
-  const d=DAYS[st.day-1],tour=st.mode==="tour";
+  const d=cur(),tour=st.mode==="tour";
   $("#bPlay").innerHTML=st.playing?ICON_PAUSE:ICON_PLAY;$("#bPlay").setAttribute("aria-label",st.playing?"Pause":"Play the walk");
   $("#bPlay").disabled=!d||!st.ready;$("#bPrev").disabled=!d||!tour||st.idx===0;$("#bNext").disabled=!d||!st.ready||(tour&&st.idx>=d.stops.length-1&&st.phase!=="fly");
   $("#bOver").disabled=st.mode==="over";
 }
 function fallback(why,box){
   $("#load").classList.add("off");$("#setup").hidden=true;const f=$("#fallback");f.hidden=false;
-  f.innerHTML='<div style="max-width:640px;margin:0 auto"><h1 style="font-weight:800;margin:0">Your NYC Walks</h1><p style="color:#dfe3ee;font-weight:600">'+why+"</p></div>"+(box?'<div class="why">'+box+"</div>":"")+'<div style="max-width:640px;margin:0 auto"><p style="color:#b9c0d4">Here are the routes as a list in the meantime.</p></div>'+DAYS.map(d=>'<h2 style="max-width:640px;margin:24px auto 0">Day '+d.n+": "+esc(d.name)+"</h2><ol>"+d.stops.map(s=>"<li><b>"+esc(s.n)+"</b>, "+s.t+". "+esc(s.sub)+'. <span style="color:#ffc34d">'+esc(s.gtk)+'</span> <a href="'+dirUrl(s.ll)+'" target="_blank" rel="noopener">Directions</a></li>').join("")+"</ol>").join("");
+  f.innerHTML='<div style="max-width:640px;margin:0 auto"><h1 style="font-weight:800;margin:0">Your NYC Walks</h1><p style="color:#dfe3ee;font-weight:600">'+why+"</p></div>"+(box?'<div class="why">'+box+"</div>":"")+'<div style="max-width:640px;margin:0 auto"><p style="color:#b9c0d4">Here are the routes as a list in the meantime.</p></div>'+ALL.map(d=>'<h2 style="max-width:640px;margin:24px auto 0">'+esc(d.title||"Day "+d.n)+": "+esc(d.name)+"</h2><ol>"+d.stops.map(s=>"<li><b>"+esc(s.n)+"</b>, "+s.t+". "+esc(s.sub)+'. <span style="color:#ffc34d">'+esc(s.gtk)+'</span> <a href="'+dirUrl(s.ll,d.travel)+'" target="_blank" rel="noopener">Directions</a></li>').join("")+"</ol>").join("");
 }
 
 /* ---------- map layers ---------- */
@@ -344,19 +368,25 @@ const fc=f=>({type:"FeatureCollection",features:f});
 const line=(c,props)=>({type:"Feature",properties:props||{},geometry:{type:"LineString",coordinates:c}});
 /* The route sits in the "top" slot so it's drawn above the 3D buildings instead of hidden behind them. */
 const RS="top",RL={"line-cap":"round","line-join":"round"},ZW=(a,b)=>["interpolate",["exponential",1.5],["zoom"],12,a,16.5,b];
-const glowPaint=o=>Object.assign({"line-color":"#ffb21f","line-width":ZW(8,46),"line-blur":ZW(5,26),"line-opacity":.6,"line-emissive-strength":1},o);
-const corePaint=o=>Object.assign({"line-color":"#ffc842","line-width":ZW(2.6,9),"line-emissive-strength":1},o);
-const hotPaint=o=>Object.assign({"line-color":"#fff6d8","line-width":ZW(1,3.2),"line-blur":.5,"line-emissive-strength":1},o);
+/* lit lines are gold, except the bus leg, which is white-blue so it reads as a different kind of trip */
+const byMode=(bus,gold)=>["match",["get","m"],"bus",bus,gold];
+const glowPaint=o=>Object.assign({"line-color":byMode("#4f9dff","#ffb21f"),"line-width":ZW(8,46),"line-blur":ZW(5,26),"line-opacity":.6,"line-emissive-strength":1},o);
+const corePaint=o=>Object.assign({"line-color":byMode("#cfe5ff","#ffc842"),"line-width":ZW(2.6,9),"line-emissive-strength":1},o);
+const hotPaint=o=>Object.assign({"line-color":byMode("#ffffff","#fff6d8"),"line-width":ZW(1,3.2),"line-blur":.5,"line-emissive-strength":1},o);
+const GOLD_LEGS=["match",["get","m"],["w","car"],true,false];
 const ACTIVE=["active-glow","active-core","active-hot"];
 function addLayers(){
   map.addSource("route",{type:"geojson",data:EMPTY});
   map.addSource("done",{type:"geojson",data:EMPTY});
   map.addSource("lamps",{type:"geojson",data:EMPTY});
   map.addSource("active",{type:"geojson",data:EMPTY,lineMetrics:true});
-  /* the whole day's route, always visible as a softer gold trail */
-  map.addLayer({id:"route-halo",type:"line",source:"route",slot:RS,filter:["==",["get","m"],"w"],layout:RL,paint:{"line-color":"#ffb21f","line-width":ZW(5,28),"line-blur":ZW(4,18),"line-opacity":.3,"line-emissive-strength":1}});
-  map.addLayer({id:"route-walk",type:"line",source:"route",slot:RS,filter:["==",["get","m"],"w"],layout:RL,paint:{"line-color":"#ffc34d","line-width":ZW(1.8,5.5),"line-opacity":.75,"line-emissive-strength":1}});
+  /* the whole day's route, always visible as a softer trail: gold for walking and the rideshare */
+  map.addLayer({id:"route-halo",type:"line",source:"route",slot:RS,filter:GOLD_LEGS,layout:RL,paint:{"line-color":"#ffb21f","line-width":ZW(5,28),"line-blur":ZW(4,18),"line-opacity":.3,"line-emissive-strength":1}});
+  map.addLayer({id:"route-walk",type:"line",source:"route",slot:RS,filter:GOLD_LEGS,layout:RL,paint:{"line-color":"#ffc34d","line-width":ZW(1.8,5.5),"line-opacity":.75,"line-emissive-strength":1}});
   map.addLayer({id:"route-ferry",type:"line",source:"route",slot:RS,filter:["==",["get","m"],"f"],layout:{"line-cap":"round"},paint:{"line-color":"#8fb8ff","line-width":ZW(1.8,4),"line-dasharray":[1.5,2],"line-opacity":.9,"line-emissive-strength":1}});
+  /* the bus leg: a bright white-blue line with a blue glow, sized to read when zoomed out to several states */
+  map.addLayer({id:"route-bus-glow",type:"line",source:"route",slot:RS,filter:["==",["get","m"],"bus"],layout:RL,paint:{"line-color":"#4f9dff","line-width":["interpolate",["linear"],["zoom"],4,9,12,16,16.5,30],"line-blur":["interpolate",["linear"],["zoom"],4,6,12,10,16.5,18],"line-opacity":.5,"line-emissive-strength":1}});
+  map.addLayer({id:"route-bus",type:"line",source:"route",slot:RS,filter:["==",["get","m"],"bus"],layout:RL,paint:{"line-color":"#e2f0ff","line-width":["interpolate",["linear"],["zoom"],4,2.4,12,3.5,16.5,6],"line-opacity":.95,"line-emissive-strength":1}});
   /* the part you've walked: a bright glowing line with a white-hot center */
   map.addLayer({id:"done-glow",type:"line",source:"done",slot:RS,layout:RL,paint:glowPaint()});
   map.addLayer({id:"done-core",type:"line",source:"done",slot:RS,layout:RL,paint:corePaint()});
@@ -373,15 +403,16 @@ function addLayers(){
 function clearActive(){const a=map&&map.getSource("active");if(a)a.setData(EMPTY)}
 function setTrim(t){const v=[Math.min(1,Math.max(0,t)),1];try{ACTIVE.forEach(id=>map.setPaintProperty(id,"line-trim-offset",v))}catch(e){trimOK=false}}
 function lampsFor(days){const pts=[];days.forEach(d=>(d.hops||[]).forEach(h=>h.segs.forEach(sg=>{if(sg.m!=="w")return;const cum=cumOf(sg.c),L=cum[cum.length-1];for(let x=0;x<=L;x+=20)pts.push({type:"Feature",properties:{},geometry:{type:"Point",coordinates:along(sg.c,cum,x)}})})));return fc(pts)}
+/* lamps only go on walking segments (sg.m==="w"): a dot every 20 m on the car and bus legs would be tens of thousands of points */
 function drawLines(){
-  const days=st.day===0?DAYS:[DAYS[st.day-1]],feats=[];
+  const days=shownDays(),feats=[];
   days.forEach(d=>(d.hops||[]).forEach(h=>h.segs.forEach(sg=>feats.push(line(sg.c,{m:sg.m})))));
   map.getSource("route").setData(fc(feats));
   map.getSource("lamps").setData(lampsFor(days));
   setDone(st.mode==="tour"?st.idx:-1);
 }
 function drawPins(){
-  const days=st.day===0?DAYS:[DAYS[st.day-1]];
+  const days=shownDays();
   markers.forEach(m=>m.remove());markers=[];
   days.forEach(d=>d.stops.forEach((s,i)=>{
     const el=document.createElement("div");el.className="mk";
@@ -394,10 +425,10 @@ function drawPins(){
 }
 function setDone(upToStop,partialHop,partialD){
   /* upToStop: stops fully reached (-1 means whole route lit, for the overview) */
-  const days=st.day===0?DAYS:[DAYS[st.day-1]],feats=[];
+  const days=shownDays(),feats=[];
   days.forEach(d=>(d.hops||[]).forEach((h,k)=>{
-    if(upToStop<0||h.to<=upToStop)feats.push(line(h.coords));
-    else if(partialHop===k&&partialD>0)feats.push(line(upTo(h.coords,h.cum,partialD)));
+    if(upToStop<0||h.to<=upToStop)feats.push(line(h.coords,{m:h.mode}));
+    else if(partialHop===k&&partialD>0)feats.push(line(upTo(h.coords,h.cum,partialD),{m:h.mode}));
   }));
   map.getSource("done").setData(fc(feats));
   if(partialHop===undefined)clearActive();
@@ -408,15 +439,30 @@ const showLabels=on=>document.body.classList.toggle("labs-off",!on);
 
 /* ---------- camera ---------- */
 const Z=()=>narrow()?15.9:16.4,PITCH=62;
-function padTour(){if(narrow()){const h=$("#card").offsetHeight||300;return {top:Math.min(innerHeight*.55,h+70),bottom:150,left:20,right:20}}return {top:60,bottom:170,left:Math.min(440,innerWidth*.4),right:40}}
+/* where to park the camera at a stop: a stop can set its own zoom (z), pitch (p) and bearing (b) */
+function camAt(d,i){const s=d.stops[i];return {zoom:s.z??Z(),pitch:s.p??PITCH,bearing:s.b??hopBearing(d,i)}}
+/* how to follow each kind of hop: zoom, pitch, and how far ahead (m) to look for the heading */
+function hopCam(h){
+  if(h.mode==="bus")return {z:narrow()?5.8:6.6,p:32,look:40000};
+  if(h.mode==="car")return {z:narrow()?12.2:12.8,p:50,look:800};
+  if(h.ferry)return {z:Math.max(14.4,Z()-1.4),p:PITCH,look:90};
+  return {z:Z(),p:PITCH,look:90};
+}
+function hopDur(h,L){
+  if(h.mode==="bus")return 14000;
+  if(h.mode==="car")return Math.min(9000,Math.max(5000,L/5));
+  return Math.min(11000,Math.max(2600,L/(h.ferry?650:230)*1000));
+}
+function padTour(){if(narrow()){const ch=$("#card").offsetHeight,h=ch>120?ch:420;/* before the first card is drawn, assume a typical card height */return {top:Math.min(innerHeight*.55,h+70),bottom:150,left:20,right:20}}return {top:60,bottom:170,left:Math.min(440,innerWidth*.4),right:40}}
 function padOver(){return narrow()?{top:Math.min(320,innerHeight*.42),bottom:170,left:30,right:30}:{top:90,bottom:170,left:Math.min(500,innerWidth*.42),right:60}}
 function hopBearing(d,i){if(!d.hops||!d.hops.length)return 29;const h=d.hops[Math.min(i,d.hops.length-1)];if(!h)return 29;const c=h.coords;if(i>=d.hops.length){return brg(c[Math.max(0,c.length-4)],c[c.length-1])}return brg(c[0],along(c,h.cum,Math.min(120,h.cum[h.cum.length-1])))}
 function overview(dur){
-  const days=st.day===0?DAYS:[DAYS[st.day-1]],b=new mapboxgl.LngLatBounds();
+  const days=shownDays(),b=new mapboxgl.LngLatBounds(),trip=isTrip();
   days.forEach(d=>{d.stops.forEach(s=>b.extend(LL(s.ll)));(d.hops||[]).forEach(h=>h.coords.forEach(c=>b.extend(c)))});
-  map.fitBounds(b,{padding:padOver(),pitch:52,bearing:29,duration:reduce?0:(dur??2600),essential:true,maxZoom:15.6});
+  /* the trip spans Ohio to New York, so it's framed flatter and north-up */
+  map.fitBounds(b,{padding:padOver(),pitch:trip?30:52,bearing:trip?0:29,duration:reduce?0:(dur??2600),essential:true,maxZoom:15.6});
 }
-function stopCam(i,dur){const d=DAYS[st.day-1],s=d.stops[i];map.easeTo({center:LL(s.ll),zoom:Z(),pitch:PITCH,bearing:hopBearing(d,i),padding:padTour(),duration:reduce?0:dur,essential:true})}
+function stopCam(i,dur){const d=cur(),s=d.stops[i];map.easeTo({center:LL(s.ll),...camAt(d,i),padding:padTour(),duration:reduce?0:dur,essential:true})}
 
 /* ---------- tour ---------- */
 const DWELL=5200;
@@ -427,43 +473,52 @@ function goOverview(dur){
   $("#bar").style.opacity=st.day?1:0;$("#barI").style.width=st.day?"100%":"0";syncCtrl();
 }
 async function startTour(){
-  const d=DAYS[st.day-1];if(!d||!st.ready)return;
+  const d=cur();if(!d||!st.ready)return;
   if(!d.hops){const day=st.day;await buildDay(d);if(st.day!==day||!d.hops||st.mode==="tour")return}
   st.mode="tour";st.idx=0;st.playing=true;st.phase="arrive";showHero(false);showLabels(false);showHud(true);$("#bar").style.opacity=1;
   setDone(0);setPins(0);setHud(0,0);hideCard();
-  thenArrive(0,()=>map.flyTo({center:LL(d.stops[0].ll),zoom:Z(),pitch:PITCH,bearing:hopBearing(d,0),padding:padTour(),duration:reduce?0:3200,essential:true,curve:1.6}));syncCtrl();
+  thenArrive(0,()=>map.flyTo({center:LL(d.stops[0].ll),...camAt(d,0),padding:padTour(),duration:reduce?0:3200,essential:true,curve:1.6}));syncCtrl();
 }
-function arrive(i){if(st.mode!=="tour")return;st.idx=i;st.phase="dwell";st.dwellT=performance.now();setDone(i);setPins(i);setHud((DAYS[st.day-1].cumStop||[])[i]||0,i);showCard(i);syncCtrl();
-  const nd=DAYS[st.day-1];if(nd.stops[i+1])warmImg(nd.stops[i+1].wiki)}
+function arrive(i){if(st.mode!=="tour")return;st.idx=i;st.phase="dwell";st.dwellT=performance.now();setDone(i);setPins(i);setHud((cur().cumStop||[])[i]||0,i);showCard(i);syncCtrl();
+  const nd=cur();if(nd.stops[i+1])warmImg(nd.stops[i+1].wiki)}
 function next(){
-  const d=DAYS[st.day-1];if(!d||!st.ready)return;
+  const d=cur();if(!d||!st.ready)return;
   if(st.mode!=="tour"){startTour();return}
   if(st.phase!=="dwell")return;
   if(st.idx>=d.stops.length-1){finish();return}
   const h=d.hops[st.idx],L=h.cum[h.cum.length-1];
   hideCard();st.phase="fly";
   if(reduce){const to=st.idx+1;thenArrive(to,()=>stopCam(to,0));return}
-  st.fly={h,L,from:st.idx,start:performance.now(),dur:Math.min(11000,Math.max(2600,L/(h.ferry?650:230)*1000)),b:map.getBearing(),pad:padTour(),n:0};
-  if(trimOK){map.getSource("active").setData(line(h.coords));setTrim(0)}
+  st.fly={h,L,from:st.idx,start:performance.now(),dur:hopDur(h,L),b:map.getBearing(),pad:padTour(),n:0,cam:hopCam(h),z0:map.getZoom(),p0:map.getPitch()};
+  if(trimOK){map.getSource("active").setData(line(h.coords,{m:h.mode}));setTrim(0)}
   syncCtrl();raf=requestAnimationFrame(flyStep);
 }
 function flyStep(now){
   const f=st.fly;if(!f)return;
-  const t=Math.min(1,(now-f.start)/f.dur),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,dd=e*f.L;
-  const p=along(f.h.coords,f.h.cum,dd),ahead=along(f.h.coords,f.h.cum,Math.min(f.L,dd+90));
+  const d=cur(),t=Math.min(1,(now-f.start)/f.dur),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,dd=e*f.L;
+  const p=along(f.h.coords,f.h.cum,dd),ahead=along(f.h.coords,f.h.cum,Math.min(f.L,dd+f.cam.look));
   if(hav(p,ahead)>3)f.b=angLerp(f.b,brg(p,ahead),.06);
-  map.jumpTo({center:p,zoom:f.h.ferry?Math.max(14.4,Z()-1.4):Z(),pitch:PITCH,bearing:f.b,padding:f.pad});
-  if(trimOK)setTrim(dd/f.L);else if((f.n++)%3===0)setDone(f.from,f.from,dd);const d=DAYS[st.day-1];setHud(d.cumStop[f.from]+dd,f.from);
+  /* ease from the stop's zoom and pitch to this hop's over the first 15% (the bus leg climbs out to see several states) */
+  const k=Math.min(1,t/.15),ke=k*k*(3-2*k);
+  map.jumpTo({center:p,zoom:f.z0+(f.cam.z-f.z0)*ke,pitch:f.p0+(f.cam.p-f.p0)*ke,bearing:f.b,padding:f.pad});
+  if(trimOK)setTrim(dd/f.L);else if((f.n++)%3===0)setDone(f.from,f.from,dd);setHud(d.cumStop[f.from]+dd,f.from);
   if(t<1)raf=requestAnimationFrame(flyStep);
-  else{st.fly=null;const to=f.from+1;thenArrive(to,()=>map.easeTo({center:LL(d.stops[to].ll),zoom:Z(),pitch:PITCH,bearing:to<d.hops.length?angLerp(f.b,hopBearing(d,to),.5):f.b,padding:padTour(),duration:900,essential:true}))}
+  else{
+    st.fly=null;const to=f.from+1,c=camAt(d,to),far=f.h.mode==="bus";
+    const bearing=d.stops[to].b??(to<d.hops.length?angLerp(f.b,hopBearing(d,to),.5):f.b);
+    /* after the bus leg, come down from the sky into the 3D night view; otherwise just settle on the stop */
+    thenArrive(to,()=>map[far?"flyTo":"easeTo"]({center:LL(d.stops[to].ll),zoom:c.zoom,pitch:c.pitch,bearing,padding:padTour(),duration:far?4200:900,essential:true}))}
 }
 function prev(){if(st.mode!=="tour"||st.idx===0||st.phase==="fly")return;const i=st.idx-1;st.phase="arrive";hideCard();thenArrive(i,()=>stopCam(i,1300))}
-function finish(){st.playing=false;goOverview();$("#hGo").innerHTML='<button class="btn gold" data-walk="'+st.day+'">Replay the walk</button>'+(st.day<4?'<button class="btn" data-day2="'+(st.day+1)+'">Next: Day '+(st.day+1)+"</button>":"")}
+function finish(){
+  st.playing=false;const was=st.day,nx=isTrip()?1:(was<4?was+1:0);goOverview();
+  $("#hGo").innerHTML='<button class="btn gold" data-walk="'+was+'">'+(isTrip()?"Replay the trip":"Replay the walk")+"</button>"+(nx?'<button class="btn" data-day2="'+nx+'">Next: Day '+nx+"</button>":"");
+}
 function jumpTo(i){cancelAnimationFrame(raf);st.fly=null;st.mode="tour";st.playing=false;st.phase="arrive";showHero(false);showLabels(false);showHud(true);$("#bar").style.opacity=1;hideCard();thenArrive(i,()=>stopCam(i,1500));syncCtrl()}
 async function selectDay(n,quiet){
-  cancelAnimationFrame(raf);st.fly=null;st.day=n;st.mode="over";st.playing=false;renderDays();renderHero();hideCard();showHud(false);showHero(true);syncCtrl();
-  const days=n===0?DAYS:[DAYS[n-1]];
-  if(n)DAYS[n-1].stops.slice(0,2).forEach(s=>warmImg(s.wiki));
+  cancelAnimationFrame(raf);st.fly=null;st.day=n;st.mode="over";st.playing=false;document.body.classList.toggle("in-trip",n==="go");renderDays();renderHero();hideCard();showHud(false);showHero(true);syncCtrl();
+  const days=n===0?DAYS:[secOf(n)];
+  if(n)secOf(n).stops.slice(0,2).forEach(s=>warmImg(s.wiki));
   if(!map||!map.getSource("route"))return;
   const waiting=!days.every(d=>d.hops);
   if(waiting){["route","lamps","done"].forEach(id=>map.getSource(id).setData(EMPTY));clearActive()}
@@ -505,8 +560,8 @@ async function startMap(){
   let authFail=false;
   map.on("error",e=>{const s=e&&e.error&&(e.error.status||(/401|403/.exec(String(e.error.message))||[])[0]);if((s==401||s==403)&&!authFail){authFail=true;store.set("nyw-token","");askToken("Mapbox didn't accept that token. Check that you copied the whole public token (it starts with pk.), and that this site's address is allowed in the token's URL restrictions.")}});
   /* routes and photos don't need the map, so ask for all of them now, at the same time */
-  for(const d of DAYS)buildDay(d).then(()=>{if(st.day===0)renderHero()});
-  prefetchPhotos(DAYS.flatMap(d=>d.stops.map(s=>s.wiki)));
+  for(const d of ALL)buildDay(d).then(()=>{if(st.day===0||st.day===d.id)renderHero()});
+  prefetchPhotos(ALL.flatMap(d=>d.stops.map(s=>s.wiki)));
   let shown=false;const reveal=()=>{if(shown||map!==me)return;shown=true;$("#load").classList.add("off")};
   map.once("style.load",()=>{
     addLayers();buildLabels();
@@ -527,7 +582,7 @@ function resetMap(){
   cancelAnimationFrame(raf);st.fly=null;st.ready=false;st.mode="over";st.playing=false;st.seq++;st.gen++;
   markers.forEach(m=>m.remove());markers=[];labMarkers.forEach(m=>m.remove());labMarkers=[];
   if(map){try{map.remove()}catch(e){}map=null}
-  DAYS.forEach(d=>{d.p=null;d.hops=null;d.total=0;d.cumStop=null});trimOK=false;
+  ALL.forEach(d=>{d.p=null;d.hops=null;d.total=0;d.cumStop=null});trimOK=false;
 }
 function cleanToken(raw){const t=String(raw||"").replace(/\s+/g,""),m=t.match(/(?:pk|sk|tk)\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/);return m?m[0]:t.replace(/^["'`]+|["'`;,]+$/g,"")}
 async function checkToken(v){
@@ -564,8 +619,8 @@ $("#tokGo").addEventListener("click",submitToken);
 $("#tok").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();submitToken()}});
 
 /* ---------- controls ---------- */
-$("#days").addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(b&&st.ready)selectDay(+b.dataset.day)});
-$("#hero").addEventListener("click",async e=>{const w=e.target.closest("[data-walk]"),n2=e.target.closest("[data-day2]");if(!st.ready)return;if(w){const n=+w.dataset.walk;if(st.day!==n)await selectDay(n,true);startTour()}if(n2)selectDay(+n2.dataset.day2)});
+$("#days").addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(b&&st.ready)selectDay(dayId(b.dataset.day))});
+$("#hero").addEventListener("click",async e=>{const w=e.target.closest("[data-walk]"),n2=e.target.closest("[data-day2]");if(!st.ready)return;if(w){const n=dayId(w.dataset.walk);if(st.day!==n)await selectDay(n,true);startTour()}if(n2)selectDay(dayId(n2.dataset.day2))});
 $("#bPlay").addEventListener("click",()=>{if(!st.ready||!st.day)return;if(st.mode!=="tour"){startTour();return}st.playing=!st.playing;if(st.playing&&st.phase==="dwell")st.dwellT=performance.now()-DWELL+700;syncCtrl()});
 $("#bNext").addEventListener("click",()=>{if(!st.ready)return;if(st.mode!=="tour"){startTour();return}next()});
 $("#bPrev").addEventListener("click",()=>{if(!st.ready)return;st.playing=false;prev();syncCtrl()});
